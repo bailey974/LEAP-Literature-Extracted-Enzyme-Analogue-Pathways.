@@ -104,3 +104,19 @@ class MentionTests(TestCase):
         )
         m.refresh_from_db()
         self.assertEqual(m.resolved_by, user)
+
+    def test_record_lists_its_enzyme_mentions(self):
+        record = make_extracted_record()
+        for _ in range(2):
+            make_enzyme_mention(paper=record.paper, extracted_record=record)
+        self.assertEqual(record.enzymementions.count(), 2)
+        self.assertEqual(record.paper.enzymementions.count(), 2)
+
+    def test_record_lists_its_compound_mentions(self):
+        record = make_extracted_record()
+        for _ in range(2):
+            make_compound_mention(
+                paper=record.paper, extracted_record=record, resolved_to=None
+            )
+        self.assertEqual(record.compoundmentions.count(), 2)
+        self.assertEqual(record.paper.compoundmentions.count(), 2)

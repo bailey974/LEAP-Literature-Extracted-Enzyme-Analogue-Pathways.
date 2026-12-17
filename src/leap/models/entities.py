@@ -77,10 +77,16 @@ class Mention(TimeStamped):
     """
 
     surface_text = models.CharField(max_length=300)
+    # Filled in by save(); bulk_create and update() skip it.
     normalised_text = models.CharField(max_length=300, db_index=True)
-    paper = models.ForeignKey(Paper, on_delete=models.CASCADE, related_name="+")
+    paper = models.ForeignKey(
+        Paper, on_delete=models.CASCADE, related_name="%(class)ss"
+    )
     extracted_record = models.ForeignKey(
-        ExtractedRecord, null=True, on_delete=models.CASCADE, related_name="+"
+        ExtractedRecord,
+        null=True,
+        on_delete=models.CASCADE,
+        related_name="%(class)ss",
     )
     resolution_method = models.CharField(
         max_length=20, choices=ResolutionMethod.choices, blank=True

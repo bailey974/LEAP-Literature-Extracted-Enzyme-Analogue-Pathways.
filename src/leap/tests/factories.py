@@ -198,7 +198,8 @@ def _mention_fields(overrides, default_text):
 def make_enzyme_mention(**overrides):
     """Build an enzyme mention, resolved to a fresh enzyme by default.
 
-    Pass `resolved_to=None` for an unresolved one.
+    Pass `resolved_to=None` for an unresolved one. Pass `extracted_record` to
+    attach it; it then shows up as `record.enzymementions`.
     """
     fields = _mention_fields(overrides, "laccase from Trametes versicolor")
     if "resolved_to" not in fields:
@@ -209,7 +210,8 @@ def make_enzyme_mention(**overrides):
 def make_compound_mention(**overrides):
     """Build a compound mention, resolved to a fresh compound by default.
 
-    Pass `resolved_to=None` for an unresolved one.
+    Pass `resolved_to=None` for an unresolved one. Pass `extracted_record` to
+    attach it; it then shows up as `record.compoundmentions`.
     """
     fields = _mention_fields(overrides, "bisphenol A")
     if "resolved_to" not in fields:
