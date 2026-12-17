@@ -83,11 +83,9 @@ def _resolved_entities(record: ExtractedRecord, observation_kwargs: dict) -> dic
         "substrate": _resolved_entity(compound_mentions, record.substrate_text),
         "product": _resolved_entity(compound_mentions, record.product_text),
     }
-    entities.update(
-        (name, value)
-        for name, value in observation_kwargs.items()
-        if name in entities
-    )
+    for name in entities:
+        if name in observation_kwargs:
+            entities[name] = observation_kwargs[name]
     return entities
 
 

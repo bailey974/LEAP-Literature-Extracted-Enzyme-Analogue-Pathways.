@@ -384,14 +384,29 @@ duplicate-entity anti-goal — the Observation simply does not exist yet:
 
 - **Approval** writes a `ReviewDecision`. If the enzyme and substrate mentions
   are both resolved, the same transaction creates the `Observation` and sets
-  `ReviewDecision.observation`.
+  `ReviewDecision.observation`. Only those two decide it: `Observation.product`
+  is nullable, and an unidentified metabolite is the normal case in a
+  degradation paper, so an unresolved product mention does not defer anything.
 - If either is unresolved, `ReviewDecision.observation` stays null and the
   record sits in state `APPROVED_UNRESOLVED` (a `review_state` value), listed on
   an unresolved-mentions queue.
-- **Promotion** happens when the last mention is resolved: a
+- **Promotion** happens when the enzyme and substrate mentions resolve: a
   `promote_approved_records` step creates the Observation, fills in
   `ReviewDecision.observation` on the most recent approving decision, and moves
   `review_state` to `APPROVED`.
+- **Where the Observation's own fields come from** (builder-check resolution,
+  my call — the paragraph above said only "creates the Observation"). The
+  enzyme, substrate and product are read off the record's resolved mentions.
+  Everything the reviewer judged rather than the model reported — `activity`
+  above all, plus `negative_origin` when the result is negative, and any assay
+  conditions — is supplied at approval time and stored on the decision as
+  `ReviewDecision.intended_observation` (a JSONField). `ExtractedRecord` holds
+  only the model's `activity_guess`, so without that field a deferred approval
+  would lose the reviewer's verdict that a paper reports the enzyme as *tested
+  and inactive*, and promotion would have no `activity` to write. Promotion
+  defaults its observation fields from the latest approving decision's
+  `intended_observation`; values passed at promotion time win over it, so a
+  second look before promotion can still change the call.
 
 This also makes §8.1's projection filter answerable. There is no FK from
 `Observation` to its mentions, and imported and synthetic observations have no
@@ -560,6 +575,17 @@ could not be reproduced or re-split, which is fatal for the headline claim.
 exactly the rows it used and the split each row fell in, so a result is
 reproducible and two runs over different negative sets can be shown to share the
 same positives.
+
+**A snapshot is filtered at creation, and consumers must not re-filter it on
+`is_current`** (builder-check resolution, my call). `SnapshotMembership` keeps
+a cited row undeletable but not unchangeable: promoting a rerun flips
+`is_current` on a row an old snapshot already cites. Re-applying `.current()`
+inside a snapshot would therefore make an old run irreproducible by
+construction, which is the one thing snapshots exist to prevent. So whoever
+builds the snapshot applies `.current()` and whatever else the experiment
+wants; from then on membership *is* the filter. Note that §8.1's graph
+projection filter is a different question — the graph projects the live
+dataset, not a snapshot, so it does filter on `is_current`.
 
 Synthetic negatives are **generated once per snapshot and reused**, not
 regenerated per run. Regenerating them per run would mean the synthetic and
