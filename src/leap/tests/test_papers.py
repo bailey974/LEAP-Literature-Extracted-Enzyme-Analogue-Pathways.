@@ -1,0 +1,65 @@
+from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
+from django.test import TestCase
+
+from leap.models import ChunkKind, DocumentChunk, IngestionJob, JobStatus, Paper
+
+from .factories import make_chunk, make_ingestion_job, make_paper, make_user
+
+
+class PaperTests(TestCase):
+    def test_duplicate_sha256_is_rejected(self):
+        make_paper(sha256="a" * 64)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            make_paper(sha256="a" * 64)
+
+    def test_two_papers_without_a_doi_are_allowed(self):
+        make_paper(sha256="a" * 64, doi=None)
+        make_paper(sha256="b" * 64, doi=None)
+        self.assertEqual(Paper.objects.count(), 2)
+
+    def test_duplicate_doi_is_rejected(self):
+        make_paper(sha256="a" * 64, doi="10.1000/x")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            make_paper(sha256="b" * 64, doi="10.1000/x")
+
+    def test_factory_defaults_do_not_collide(self):
+        make_paper()
+        make_paper()
+        self.assertEqual(Paper.objects.count(), 2)
+
+    def test_uploader_with_papers_cannot_be_deleted(self):
+        user = make_user()
+        make_paper(uploaded_by=user)
+        with self.assertRaises(ProtectedError):
+            user.delete()
+
+
+class IngestionJobTests(TestCase):
+    def test_new_job_is_pending_with_no_chunks(self):
+        job = IngestionJob.objects.create(paper=make_paper(), parser="pymupdf")
+        self.assertEqual(job.status, JobStatus.PENDING)
+        self.assertEqual(job.chunk_count, 0)
+
+    def test_deleting_a_paper_deletes_its_jobs_and_chunks(self):
+        chunk = make_chunk()
+        chunk.paper.delete()
+        self.assertEqual(IngestionJob.objects.count(), 0)
+        self.assertEqual(DocumentChunk.objects.count(), 0)
+
+
+class DocumentChunkTests(TestCase):
+    def test_chunk_defaults_to_text_kind(self):
+        self.assertEqual(make_chunk().kind, ChunkKind.TEXT)
+
+    def test_ordinal_is_unique_within_an_ingestion_job(self):
+        first = make_chunk(ordinal=0)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            make_chunk(ordinal=0, ingestion_job=first.ingestion_job)
+
+    def test_same_ordinal_in_a_second_job_is_allowed(self):
+        # a re-ingestion produces its own chunk sequence
+        first = make_chunk(ordinal=0)
+        second_job = make_ingestion_job(paper=first.paper)
+        make_chunk(ordinal=0, ingestion_job=second_job)
+        self.assertEqual(DocumentChunk.objects.filter(paper=first.paper).count(), 2)

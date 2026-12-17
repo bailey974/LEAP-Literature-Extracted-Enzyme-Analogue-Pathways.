@@ -16,6 +16,7 @@ from .enums import (
     ReviewState,
     SplitKind,
 )
+from .papers import DocumentChunk, IngestionJob, Paper
 from .representations import ModelVersion
 
 __all__ = [
@@ -36,5 +37,8 @@ __all__ = [
     "ReviewDecisionType",
     "ReviewState",
     "SplitKind",
+    "Paper",
+    "IngestionJob",
+    "DocumentChunk",
     "ModelVersion",
 ]
