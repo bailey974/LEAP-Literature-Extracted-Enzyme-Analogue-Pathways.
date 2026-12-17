@@ -157,6 +157,18 @@ class MergeEnzymeTests(TestCase):
         self.assertEqual(observation.enzyme, self.duplicate)
         self.assertTrue(Enzyme.objects.filter(id=self.duplicate.id).exists())
 
+    def test_chained_merge_keeps_the_earlier_audit_row(self):
+        third = make_enzyme()
+        first = merge_enzymes(self.duplicate, self.survivor)
+        first_repr = first.merged_from_repr
+
+        merge_enzymes(self.survivor, third)
+
+        first.refresh_from_db()
+        self.assertEqual(first.merged_into_enzyme, third)
+        self.assertEqual(first.merged_from_repr, first_repr)
+        self.assertEqual(EntityMerge.objects.count(), 2)
+
 
 class MergeCompoundTests(TestCase):
     def setUp(self):
@@ -223,6 +235,18 @@ class MergeCompoundTests(TestCase):
 
         self.assertIn(self.duplicate.name, merge.merged_from_repr)
         self.assertIn(self.duplicate.inchikey, merge.merged_from_repr)
+
+    def test_chained_merge_keeps_the_earlier_audit_row(self):
+        third = make_compound()
+        first = merge_compounds(self.duplicate, self.survivor)
+        first_repr = first.merged_from_repr
+
+        merge_compounds(self.survivor, third)
+
+        first.refresh_from_db()
+        self.assertEqual(first.merged_into_compound, third)
+        self.assertEqual(first.merged_from_repr, first_repr)
+        self.assertEqual(EntityMerge.objects.count(), 2)
 
 
 class MergeCommandTests(TestCase):
