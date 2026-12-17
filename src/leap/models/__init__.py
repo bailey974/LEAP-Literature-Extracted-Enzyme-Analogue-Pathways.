@@ -30,6 +30,7 @@ from .extraction import EvidenceSnippet, ExtractedRecord, ExtractionRun
 from .observations import DataImport, Observation
 from .papers import DocumentChunk, IngestionJob, Paper
 from .representations import CompoundFingerprint, ModelVersion, ProteinEmbedding
+from .prediction import CandidateEvidence, CandidateResult, PredictionRequest
 from .review import ReviewDecision
 
 __all__ = [
@@ -70,4 +71,7 @@ __all__ = [
     "DataImport",
     "Observation",
     "ReviewDecision",
+    "PredictionRequest",
+    "CandidateResult",
+    "CandidateEvidence",
 ]

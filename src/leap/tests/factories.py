@@ -12,6 +12,8 @@ from django.contrib.auth import get_user_model
 
 from leap.models import (
     ActivityResult,
+    CandidateEvidence,
+    CandidateResult,
     ChunkKind,
     DataImport,
     Compound,
@@ -32,6 +34,7 @@ from leap.models import (
     Observation,
     Organism,
     Paper,
+    PredictionRequest,
     ProteinEmbedding,
 )
 
@@ -359,3 +362,35 @@ def make_compound_fingerprint(**overrides):
     if "compound" not in fields:
         fields["compound"] = make_compound()
     return CompoundFingerprint.objects.create(**fields)
+
+
+def make_prediction_request(**overrides):
+    """Build a request still being resolved, with only typed text."""
+    n = next(_counter)
+    fields = {"target_substrate_text": f"test pollutant {n}"}
+    fields.update(overrides)
+    if "requested_by" not in fields:
+        fields["requested_by"] = make_user()
+    return PredictionRequest.objects.create(**fields)
+
+
+def make_candidate_result(**overrides):
+    """Build a ranked result in a fresh request, for a fresh enzyme."""
+    fields = {"rank": 1, "score": 0.5}
+    fields.update(overrides)
+    if "request" not in fields:
+        fields["request"] = make_prediction_request()
+    if "enzyme" not in fields:
+        fields["enzyme"] = make_enzyme()
+    return CandidateResult.objects.create(**fields)
+
+
+def make_candidate_evidence(**overrides):
+    """Build one piece of evidence tying a fresh result to a fresh observation."""
+    fields = {"relation": "direct", "weight": 1.0}
+    fields.update(overrides)
+    if "candidate_result" not in fields:
+        fields["candidate_result"] = make_candidate_result()
+    if "observation" not in fields:
+        fields["observation"] = make_observation()
+    return CandidateEvidence.objects.create(**fields)
