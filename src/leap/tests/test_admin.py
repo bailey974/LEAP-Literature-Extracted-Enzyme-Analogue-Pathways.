@@ -23,3 +23,5 @@ class AdminRegistrationTests(TestCase):
         self.assertFalse(record_admin.has_change_permission(request))
         record = make_extracted_record()
         self.assertFalse(record_admin.has_change_permission(request, record))
+        self.assertFalse(record_admin.has_add_permission(request))
+        self.assertTrue(record_admin.has_delete_permission(request, record))

@@ -68,6 +68,12 @@ class ExtractedRecordAdmin(admin.ModelAdmin):
     def has_change_permission(self, request, obj=None):
         return False
 
+    # Records are what the model produced; a hand-made one would fake LLM
+    # output and corrupt the extraction-accuracy figures. Delete stays allowed
+    # so an admin can clear a junk run (reviewed records are PROTECTed anyway).
+    def has_add_permission(self, request):
+        return False
+
 
 admin.site.register(EvidenceSnippet)
 
