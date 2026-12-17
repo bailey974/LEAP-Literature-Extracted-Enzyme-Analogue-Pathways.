@@ -20,6 +20,7 @@ from leap.services import curation
 from leap.services.curation import approve_record, promote_record, reject_record
 
 from .factories import (
+    make_compound_mention,
     make_extraction_run,
     make_paper,
     make_record_with_mentions,
@@ -149,6 +150,26 @@ class ApproveRecordTests(TestCase):
         self.assertEqual(ReviewDecision.objects.count(), 0)
         self.assertEqual(Observation.objects.count(), 0)
 
+    def test_an_unresolved_product_still_earns_its_observation(self):
+        # "Unidentified metabolite" is the normal case in a degradation paper,
+        # and Observation.product is nullable for exactly that. Waiting for a
+        # product mention nobody can ever resolve would park the record with
+        # everything that matters already resolved.
+        record = make_record_with_mentions(product_text="unidentified metabolite")
+        make_compound_mention(
+            surface_text=record.product_text,
+            paper=record.paper,
+            extracted_record=record,
+            resolved_to=None,
+        )
+
+        approve_record(record, self.reviewer, **INACTIVE)
+
+        record.refresh_from_db()
+        self.assertEqual(record.review_state, ReviewState.APPROVED)
+        observation = Observation.objects.get()
+        self.assertIsNone(observation.product)
+
     def test_approving_a_record_that_already_has_an_observation_raises(self):
         record = make_record_with_mentions()
         approve_record(record, self.reviewer, **INACTIVE)
@@ -189,6 +210,35 @@ class PromoteRecordTests(TestCase):
         second = promote_record(self.record, **INACTIVE)
         self.assertEqual(Observation.objects.count(), 1)
         self.assertEqual(first.pk, second.pk)
+
+    def test_the_reviewers_verdict_survives_the_wait_for_resolution(self):
+        # The reviewer said this paper reports the enzyme as tested and
+        # inactive. Nothing else on the record says so -- ExtractedRecord only
+        # holds the LLM's guess -- so losing it at approval time would leave
+        # promotion with no activity to write and a constraint to break.
+        resolve_mentions(self.record)
+
+        observation = promote_record(self.record)
+
+        self.assertEqual(observation.activity, ActivityResult.INACTIVE)
+        self.assertEqual(
+            observation.negative_origin, NegativeOrigin.REPORTED_INACTIVE
+        )
+
+    def test_the_approval_verdict_is_stored_on_the_decision(self):
+        decision = ReviewDecision.objects.get(extracted_record=self.record)
+        self.assertEqual(decision.intended_observation, INACTIVE)
+
+    def test_values_given_at_promotion_beat_the_stored_verdict(self):
+        # A second look before promotion is still allowed to change the call.
+        resolve_mentions(self.record)
+
+        observation = promote_record(
+            self.record, activity=ActivityResult.ACTIVE, negative_origin=""
+        )
+
+        self.assertEqual(observation.activity, ActivityResult.ACTIVE)
+        self.assertEqual(observation.negative_origin, "")
 
     def test_promoting_an_unresolved_record_raises(self):
         with self.assertRaises(ValueError):
@@ -362,6 +412,44 @@ class SupersessionTests(TestCase):
         self.assertEqual(new_record.review_state, ReviewState.APPROVED)
         self.assertTrue(new_observation.is_current)
         self.assertEqual(self.current_count(match_key), 1)
+
+    def test_approving_an_older_run_last_retires_the_older_run(self):
+        # Reruns happen because the model improved, so the newer run's reading
+        # is the one to keep whatever order the reviewers got to the queue in.
+        new_record = self.approve_on(self.second_run)
+        new_observation = Observation.objects.get(extracted_record=new_record)
+        old_record = self.approve_on(self.first_run)
+        old_observation = Observation.objects.get(extracted_record=old_record)
+
+        new_record.refresh_from_db()
+        new_observation.refresh_from_db()
+        old_record.refresh_from_db()
+        old_observation.refresh_from_db()
+        self.assertEqual(new_record.review_state, ReviewState.APPROVED)
+        self.assertTrue(new_observation.is_current)
+        self.assertEqual(old_record.review_state, ReviewState.SUPERSEDED)
+        self.assertFalse(old_observation.is_current)
+        self.assertEqual(self.current_count(old_record.match_key), 1)
+
+    def test_promoting_an_older_run_last_retires_the_older_run(self):
+        new_record = self.approve_on(self.second_run)
+        new_observation = Observation.objects.get(extracted_record=new_record)
+        old_record = make_record_with_mentions(
+            extraction_run=self.first_run, enzyme_resolved=False
+        )
+        approve_record(old_record, self.reviewer, **INACTIVE)
+        resolve_mentions(old_record)
+
+        old_observation = promote_record(old_record)
+
+        new_record.refresh_from_db()
+        new_observation.refresh_from_db()
+        old_record.refresh_from_db()
+        self.assertEqual(new_record.review_state, ReviewState.APPROVED)
+        self.assertTrue(new_observation.is_current)
+        self.assertEqual(old_record.review_state, ReviewState.SUPERSEDED)
+        self.assertFalse(old_observation.is_current)
+        self.assertEqual(self.current_count(old_record.match_key), 1)
 
     def test_promoting_a_rerun_supersedes_a_record_approved_meanwhile(self):
         new_record = make_record_with_mentions(

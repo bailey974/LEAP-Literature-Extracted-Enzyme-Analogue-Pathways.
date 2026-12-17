@@ -21,6 +21,20 @@ from .representations import ModelVersion
 
 
 class DatasetSnapshot(TimeStamped):
+    """A frozen set of observations and the split each one fell in.
+
+    **A snapshot is filtered when it is built, and consumers must not filter
+    it again on `is_current`.** Membership protects a row from deletion but
+    not from change: promoting a rerun flips `is_current` on a row an old
+    snapshot already cites. Re-applying `.current()` inside a snapshot would
+    therefore shrink an old run's dataset every time someone re-reviewed a
+    paper, making the run irreproducible -- the one thing snapshots exist to
+    prevent. So whoever creates the snapshot applies `.current()` and whatever
+    else the experiment wants; after that, membership *is* the filter. The
+    graph projection is a different case: it projects the live dataset rather
+    than a snapshot, so it does filter on `is_current` (spec 8.1).
+    """
+
     name = models.CharField(max_length=200, unique=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT

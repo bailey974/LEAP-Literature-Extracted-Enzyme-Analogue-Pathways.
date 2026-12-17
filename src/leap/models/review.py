@@ -4,6 +4,12 @@ The table is append-only: reversing a decision means adding another row, never
 editing the one before it, and `ExtractedRecord.review_state` mirrors the
 latest. `field_changes` is the only input to the extraction-accuracy metric,
 so clean() keeps it to the fields the model was actually asked to produce.
+
+`clean()` is not called by `objects.create()` -- Django only runs it from
+`full_clean()`. The service path in `leap.services.curation` and the admin's
+forms both call `full_clean`, so every row a person or the application writes
+is validated; a row built straight through the ORM in a test or a data
+migration is not.
 """
 
 from django.conf import settings
@@ -48,6 +54,13 @@ class ReviewDecision(TimeStamped):
     note = models.TextField(blank=True)
     # A list of {"field": str, "original": Any, "corrected": Any}.
     field_changes = models.JSONField(default=list, blank=True)
+    # The observation values the reviewer supplied when they approved --
+    # `activity`, `negative_origin`, any assay conditions. An approval can be
+    # deferred until the mentions resolve, and ExtractedRecord keeps only the
+    # model's guess, so without this the reviewer's verdict that a paper
+    # reports the enzyme as tested and inactive would exist nowhere and
+    # promotion would have nothing to write. See services.curation.
+    intended_observation = models.JSONField(default=dict, blank=True)
     # Null while the record's mentions are unresolved; filled in by
     # leap.services.curation.promote_record once they resolve.
     observation = models.OneToOneField(

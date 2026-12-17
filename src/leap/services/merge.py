@@ -9,11 +9,18 @@ row, then deletes the duplicate, all in one transaction.
 The updates deliberately go through the default managers and never through
 `Observation.objects.current()`: superseded observations are still evidence
 and are still PROTECTed. Mentions are moved whatever state their record is in.
+
+Adding a reference to `Enzyme` or `Compound` anywhere else means adding it
+here too, or that entity silently becomes unmergeable. The tables covered
+today are `Observation`, the two mention tables, `ProteinEmbedding`,
+`CompoundFingerprint`, `EntityMerge`, `CandidateResult` and
+`PredictionRequest`.
 """
 
 from django.db import transaction
 
 from leap.models import (
+    CandidateResult,
     Compound,
     CompoundFingerprint,
     CompoundMention,
@@ -22,6 +29,7 @@ from leap.models import (
     Enzyme,
     EnzymeMention,
     Observation,
+    PredictionRequest,
     ProteinEmbedding,
 )
 
@@ -32,11 +40,12 @@ def _check_distinct(duplicate, survivor):
 
 
 def _check_no_clash(model, owner_field, key_field, duplicate, survivor, label):
-    """Refuse when both entities hold a representation with the same key.
+    """Refuse when both entities hold a row that is unique on the same key.
 
-    Each entity may have only one embedding per model version (or fingerprint
-    per type). Picking one to drop would lose data without anyone deciding
-    to, so the caller must delete the unwanted one first.
+    Each entity may have only one embedding per model version, one fingerprint
+    per type, and one place in any one ranked list. Picking one to drop would
+    lose data without anyone deciding to, so the caller must delete the
+    unwanted one first.
     """
     survivor_keys = set(
         model.objects.filter(**{owner_field: survivor}).values_list(key_field, flat=True)
@@ -62,11 +71,19 @@ def merge_enzymes(
         _check_no_clash(
             ProteinEmbedding, "enzyme", "model_version", duplicate, survivor, "embedding"
         )
+        # (request, enzyme) is unique, so a request that ranked both ends of
+        # the merge cannot absorb one into the other. True duplicates are the
+        # likely case here: the same protein under two accessions scores twice
+        # in one list.
+        _check_no_clash(
+            CandidateResult, "enzyme", "request", duplicate, survivor, "ranked result"
+        )
         # update() is deliberate: only which entity is named changes, not the
         # evidence, so updated_at stays put. Do not loop over save().
         Observation.objects.filter(enzyme=duplicate).update(enzyme=survivor)
         EnzymeMention.objects.filter(resolved_to=duplicate).update(resolved_to=survivor)
         ProteinEmbedding.objects.filter(enzyme=duplicate).update(enzyme=survivor)
+        CandidateResult.objects.filter(enzyme=duplicate).update(enzyme=survivor)
         # Earlier merges into the duplicate: without this, deleting it would
         # cascade away their audit rows.
         EntityMerge.objects.filter(merged_into_enzyme=duplicate).update(
@@ -112,6 +129,14 @@ def merge_compounds(
         )
         CompoundFingerprint.objects.filter(compound=duplicate).update(
             compound=survivor
+        )
+        # A request names its target at either end of the transformation, and
+        # nothing is unique per request, so these are plain repointings.
+        PredictionRequest.objects.filter(target_substrate=duplicate).update(
+            target_substrate=survivor
+        )
+        PredictionRequest.objects.filter(target_product=duplicate).update(
+            target_product=survivor
         )
         # Earlier merges into the duplicate: without this, deleting it would
         # cascade away their audit rows.

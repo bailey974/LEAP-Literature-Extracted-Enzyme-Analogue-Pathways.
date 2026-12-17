@@ -7,6 +7,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase
 
 from leap.models import (
+    CandidateResult,
     Compound,
     CompoundFingerprint,
     CompoundMention,
@@ -20,6 +21,7 @@ from leap.models import (
 from leap.services.merge import merge_compounds, merge_enzymes
 
 from .factories import (
+    make_candidate_result,
     make_compound,
     make_compound_fingerprint,
     make_compound_mention,
@@ -28,6 +30,7 @@ from .factories import (
     make_extracted_record,
     make_model_version,
     make_observation,
+    make_prediction_request,
     make_protein_embedding,
     make_user,
 )
@@ -169,6 +172,43 @@ class MergeEnzymeTests(TestCase):
         self.assertEqual(first.merged_from_repr, first_repr)
         self.assertEqual(EntityMerge.objects.count(), 2)
 
+    def test_merge_repoints_ranked_results(self):
+        # An enzyme that has appeared in a ranked list is PROTECTed by it, so
+        # without this the most interesting enzymes are the unmergeable ones.
+        result = make_candidate_result(enzyme=self.duplicate)
+        duplicate_id = self.duplicate.id
+
+        merge_enzymes(self.duplicate, self.survivor)
+
+        result.refresh_from_db()
+        self.assertEqual(result.enzyme, self.survivor)
+        self.assertFalse(Enzyme.objects.filter(id=duplicate_id).exists())
+
+    def test_merge_refuses_when_both_were_ranked_in_one_request(self):
+        # The likely shape for a true duplicate: one request ranked both, and
+        # (request, enzyme) is unique, so repointing would collide. Dropping a
+        # row silently would change a published ranking without saying so.
+        request = make_prediction_request()
+        make_candidate_result(request=request, enzyme=self.duplicate, rank=1)
+        make_candidate_result(request=request, enzyme=self.survivor, rank=2)
+
+        with self.assertRaisesMessage(ValueError, str(request.id)):
+            merge_enzymes(self.duplicate, self.survivor)
+
+        self.assertTrue(Enzyme.objects.filter(id=self.duplicate.id).exists())
+        self.assertEqual(CandidateResult.objects.count(), 2)
+        self.assertEqual(EntityMerge.objects.count(), 0)
+
+    def test_merge_allows_ranked_results_in_different_requests(self):
+        make_candidate_result(enzyme=self.duplicate)
+        make_candidate_result(enzyme=self.survivor)
+
+        merge_enzymes(self.duplicate, self.survivor)
+
+        self.assertEqual(
+            CandidateResult.objects.filter(enzyme=self.survivor).count(), 2
+        )
+
 
 class MergeCompoundTests(TestCase):
     def setUp(self):
@@ -235,6 +275,21 @@ class MergeCompoundTests(TestCase):
 
         self.assertIn(self.duplicate.name, merge.merged_from_repr)
         self.assertIn(self.duplicate.inchikey, merge.merged_from_repr)
+
+    def test_merge_repoints_prediction_targets(self):
+        # A pollutant someone has already asked about is exactly the compound
+        # most likely to have a duplicate worth folding away.
+        as_substrate = make_prediction_request(target_substrate=self.duplicate)
+        as_product = make_prediction_request(target_product=self.duplicate)
+        duplicate_id = self.duplicate.id
+
+        merge_compounds(self.duplicate, self.survivor)
+
+        as_substrate.refresh_from_db()
+        as_product.refresh_from_db()
+        self.assertEqual(as_substrate.target_substrate, self.survivor)
+        self.assertEqual(as_product.target_product, self.survivor)
+        self.assertFalse(Compound.objects.filter(id=duplicate_id).exists())
 
     def test_chained_merge_keeps_the_earlier_audit_row(self):
         third = make_compound()
