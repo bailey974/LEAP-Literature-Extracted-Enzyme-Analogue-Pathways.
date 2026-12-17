@@ -28,6 +28,7 @@ from .extraction import EvidenceSnippet, ExtractedRecord, ExtractionRun
 from .observations import DataImport, Observation
 from .papers import DocumentChunk, IngestionJob, Paper
 from .representations import ModelVersion
+from .review import ReviewDecision
 
 __all__ = [
     "TimeStamped",
@@ -62,4 +63,5 @@ __all__ = [
     "EvidenceSnippet",
     "DataImport",
     "Observation",
+    "ReviewDecision",
 ]

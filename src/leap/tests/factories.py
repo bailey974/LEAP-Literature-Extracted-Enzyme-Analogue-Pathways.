@@ -223,6 +223,43 @@ def make_compound_mention(**overrides):
     return CompoundMention.objects.create(**fields)
 
 
+def make_record_with_mentions(
+    enzyme_resolved=True, substrate_resolved=True, **overrides
+):
+    """Build a record with one enzyme mention and one substrate mention.
+
+    Each mention's surface text is the record's own `enzyme_text` or
+    `substrate_text`, as the extraction pipeline writes them, so approval can
+    tell which entity backs which field. Pass `enzyme_resolved=False` or
+    `substrate_resolved=False` for a record that cannot be promoted yet;
+    other keywords go to `make_extracted_record`.
+    """
+    record = make_extracted_record(**overrides)
+    make_enzyme_mention(
+        surface_text=record.enzyme_text,
+        paper=record.paper,
+        extracted_record=record,
+        resolved_to=make_enzyme() if enzyme_resolved else None,
+    )
+    make_compound_mention(
+        surface_text=record.substrate_text,
+        paper=record.paper,
+        extracted_record=record,
+        resolved_to=make_compound() if substrate_resolved else None,
+    )
+    return record
+
+
+def resolve_mentions(record):
+    """Point every unresolved mention on a record at a fresh entity."""
+    for mention in record.enzymementions.filter(resolved_to=None):
+        mention.resolved_to = make_enzyme()
+        mention.save()
+    for mention in record.compoundmentions.filter(resolved_to=None):
+        mention.resolved_to = make_compound()
+        mention.save()
+
+
 def make_data_import(**overrides):
     """Build a bulk-import record, a BRENDA release by default."""
     n = next(_counter)
