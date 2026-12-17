@@ -25,6 +25,7 @@ from .entities import (
     Organism,
 )
 from .extraction import EvidenceSnippet, ExtractedRecord, ExtractionRun
+from .observations import DataImport, Observation
 from .papers import DocumentChunk, IngestionJob, Paper
 from .representations import ModelVersion
 
@@ -59,4 +60,6 @@ __all__ = [
     "ExtractionRun",
     "ExtractedRecord",
     "EvidenceSnippet",
+    "DataImport",
+    "Observation",
 ]

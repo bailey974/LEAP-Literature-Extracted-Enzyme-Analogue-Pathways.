@@ -1,0 +1,46 @@
+"""Querysets that define the label sets.
+
+These methods are the single definition of "positive", "real negative" and so
+on. The dashboard, the training pipeline and the graph projection all go
+through them, so nothing else should filter on `activity` directly.
+"""
+
+from django.db import models
+
+from .models.enums import ActivityResult, DataSource, NegativesUsed
+
+
+class ObservationQuerySet(models.QuerySet):
+    def current(self):
+        """Rows that have not been superseded by a later correction."""
+        return self.filter(is_current=True)
+
+    def positives(self):
+        return self.filter(activity=ActivityResult.ACTIVE)
+
+    def real_negatives(self):
+        """Inactive results reported by a source other than the generator.
+
+        Weak results are deliberately left out: synthetic negatives have no
+        weak counterpart, so mixing them in would blur the comparison the
+        project is built on. See weak().
+        """
+        return self.filter(activity=ActivityResult.INACTIVE).exclude(
+            source=DataSource.SYNTHETIC
+        )
+
+    def synthetic_negatives(self):
+        return self.filter(source=DataSource.SYNTHETIC)
+
+    def weak(self):
+        return self.filter(activity=ActivityResult.WEAK)
+
+    def for_negatives_used(self, value):
+        """The negative examples a model trained with `value` would see."""
+        if value == NegativesUsed.SYNTHETIC_ONLY:
+            return self.synthetic_negatives()
+        if value == NegativesUsed.REAL_ONLY:
+            return self.real_negatives()
+        if value == NegativesUsed.COMBINED:
+            return self.real_negatives() | self.synthetic_negatives()
+        return self.none()

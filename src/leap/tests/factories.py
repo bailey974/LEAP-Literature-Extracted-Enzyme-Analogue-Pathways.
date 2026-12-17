@@ -11,7 +11,9 @@ import uuid
 from django.contrib.auth import get_user_model
 
 from leap.models import (
+    ActivityResult,
     ChunkKind,
+    DataImport,
     Compound,
     CompoundMention,
     DataSource,
@@ -25,6 +27,8 @@ from leap.models import (
     JobStatus,
     ModelKind,
     ModelVersion,
+    NegativeOrigin,
+    Observation,
     Organism,
     Paper,
 )
@@ -217,3 +221,62 @@ def make_compound_mention(**overrides):
     if "resolved_to" not in fields:
         fields["resolved_to"] = make_compound()
     return CompoundMention.objects.create(**fields)
+
+
+def make_data_import(**overrides):
+    """Build a bulk-import record, a BRENDA release by default."""
+    n = next(_counter)
+    fields = {"source": DataSource.BRENDA, "release": f"2024.{n}"}
+    fields.update(overrides)
+    return DataImport.objects.create(**fields)
+
+
+def make_observation(**overrides):
+    """Build an observation that satisfies every constraint by default.
+
+    The default is an active literature row. Because a literature row must
+    cite an extracted record, one is created (and the paper taken from it)
+    unless `extracted_record` is given. Common shapes:
+
+    - literature row: `make_observation()`, or pass `extracted_record=`
+    - synthetic negative: `make_observation(source=DataSource.SYNTHETIC)`,
+      which defaults to an inactive row with origin SYNTHETIC_RANDOM and no
+      paper or record
+    - curated import row: `make_observation(source=DataSource.BRENDA,
+      data_import=make_data_import())`, with no record needed
+
+    negative_origin follows the activity (inactive or weak get a REPORTED_*
+    origin, active or unknown get none) unless given. Pass it explicitly,
+    including `negative_origin=""`, to build a row a constraint should refuse.
+    """
+    fields = {
+        "enzyme": None,
+        "substrate": None,
+        "activity": ActivityResult.ACTIVE,
+        "source": DataSource.LITERATURE,
+    }
+    fields.update(overrides)
+    if fields["enzyme"] is None:
+        fields["enzyme"] = make_enzyme()
+    if fields["substrate"] is None:
+        fields["substrate"] = make_compound()
+
+    if fields["source"] == DataSource.SYNTHETIC:
+        if "activity" not in overrides:
+            fields["activity"] = ActivityResult.INACTIVE
+        fields.setdefault("negative_origin", NegativeOrigin.SYNTHETIC_RANDOM)
+    else:
+        reported = {
+            ActivityResult.INACTIVE: NegativeOrigin.REPORTED_INACTIVE,
+            ActivityResult.WEAK: NegativeOrigin.REPORTED_WEAK,
+        }
+        fields.setdefault("negative_origin", reported.get(fields["activity"], ""))
+
+    if fields["source"] == DataSource.LITERATURE:
+        if "extracted_record" not in fields:
+            paper_kwargs = {"paper": fields["paper"]} if "paper" in fields else {}
+            fields["extracted_record"] = make_extracted_record(**paper_kwargs)
+        record = fields["extracted_record"]
+        if "paper" not in fields and record is not None:
+            fields["paper"] = record.paper
+    return Observation.objects.create(**fields)
