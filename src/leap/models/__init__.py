@@ -16,6 +16,7 @@ from .enums import (
     ReviewState,
     SplitKind,
 )
+from .extraction import EvidenceSnippet, ExtractedRecord, ExtractionRun
 from .papers import DocumentChunk, IngestionJob, Paper
 from .representations import ModelVersion
 
@@ -41,4 +42,7 @@ __all__ = [
     "IngestionJob",
     "DocumentChunk",
     "ModelVersion",
+    "ExtractionRun",
+    "ExtractedRecord",
+    "EvidenceSnippet",
 ]

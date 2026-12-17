@@ -10,7 +10,18 @@ import uuid
 
 from django.contrib.auth import get_user_model
 
-from leap.models import ChunkKind, DocumentChunk, IngestionJob, JobStatus, Paper
+from leap.models import (
+    ChunkKind,
+    DocumentChunk,
+    EvidenceSnippet,
+    ExtractedRecord,
+    ExtractionRun,
+    IngestionJob,
+    JobStatus,
+    ModelKind,
+    ModelVersion,
+    Paper,
+)
 
 _counter = itertools.count(1)
 
@@ -67,3 +78,59 @@ def make_chunk(**overrides):
     if "paper" not in fields:
         fields["paper"] = fields["ingestion_job"].paper
     return DocumentChunk.objects.create(**fields)
+
+
+def make_extraction_run(**overrides):
+    """Build a succeeded extraction run on a fresh paper and model version."""
+    fields = {"prompt_version": "v1", "status": JobStatus.SUCCEEDED}
+    fields.update(overrides)
+    if "paper" not in fields:
+        fields["paper"] = make_paper()
+    if "model_version" not in fields:
+        n = next(_counter)
+        fields["model_version"] = ModelVersion.objects.create(
+            name=f"qwen-test-{n}", kind=ModelKind.EXTRACTION_LLM, version="1"
+        )
+    return ExtractionRun.objects.create(**fields)
+
+
+def make_extracted_record(**overrides):
+    """Build a pending record. The paper comes from the run unless given.
+
+    match_key is left empty so save() derives it.
+    """
+    fields = {
+        "enzyme_text": "laccase A",
+        "substrate_text": "bisphenol A",
+        "activity_text": "no activity detected",
+    }
+    fields.update(overrides)
+    if "extraction_run" not in fields:
+        run_kwargs = {"paper": fields["paper"]} if "paper" in fields else {}
+        fields["extraction_run"] = make_extraction_run(**run_kwargs)
+    if "paper" not in fields:
+        fields["paper"] = fields["extraction_run"].paper
+    return ExtractedRecord.objects.create(**fields)
+
+
+def make_snippet(**overrides):
+    """Build an evidence snippet. char_start/char_end are chunk-relative.
+
+    The default quote is the whole of the default chunk text. The record is
+    built on the chunk's paper unless one is given.
+    """
+    fields = {
+        "field_name": "activity_text",
+        "quote": "Test chunk.",
+        "page": 1,
+        "char_start": 0,
+        "char_end": 11,
+    }
+    fields.update(overrides)
+    if "chunk" not in fields:
+        fields["chunk"] = make_chunk()
+    if "extracted_record" not in fields:
+        fields["extracted_record"] = make_extracted_record(
+            paper=fields["chunk"].paper
+        )
+    return EvidenceSnippet.objects.create(**fields)
