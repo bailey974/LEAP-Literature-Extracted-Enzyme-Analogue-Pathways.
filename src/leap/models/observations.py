@@ -28,9 +28,9 @@ class DataImport(TimeStamped):
 
     source = models.CharField(max_length=20, choices=DataSource.choices)
     release = models.CharField(max_length=100)
-    imported_at = models.DateTimeField(null=True)
+    imported_at = models.DateTimeField(null=True, blank=True)
     imported_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT
     )
     row_count = models.PositiveIntegerField(default=0)
     notes = models.TextField(blank=True)
@@ -48,7 +48,7 @@ class Observation(TimeStamped):
     )
     product = models.ForeignKey(
         Compound,
-        null=True,
+        null=True, blank=True,
         on_delete=models.PROTECT,
         related_name="observations_as_product",
     )
@@ -56,21 +56,23 @@ class Observation(TimeStamped):
     activity_metric = models.CharField(
         max_length=30, choices=ActivityMetric.choices, blank=True
     )
-    activity_value = models.FloatField(null=True)
+    activity_value = models.FloatField(null=True, blank=True)
     activity_unit = models.CharField(max_length=50, blank=True)
-    ph = models.FloatField(null=True)
-    temperature_c = models.FloatField(null=True)
-    duration_minutes = models.FloatField(null=True)
+    ph = models.FloatField(null=True, blank=True)
+    temperature_c = models.FloatField(null=True, blank=True)
+    duration_minutes = models.FloatField(null=True, blank=True)
     conditions = models.JSONField(default=dict)
     source = models.CharField(max_length=20, choices=DataSource.choices)
     negative_origin = models.CharField(
         max_length=30, choices=NegativeOrigin.choices, blank=True
     )
-    paper = models.ForeignKey(Paper, null=True, on_delete=models.PROTECT)
+    paper = models.ForeignKey(Paper, null=True, blank=True, on_delete=models.PROTECT)
     extracted_record = models.OneToOneField(
-        ExtractedRecord, null=True, on_delete=models.PROTECT
+        ExtractedRecord, null=True, blank=True, on_delete=models.PROTECT
     )
-    data_import = models.ForeignKey(DataImport, null=True, on_delete=models.PROTECT)
+    data_import = models.ForeignKey(
+        DataImport, null=True, blank=True, on_delete=models.PROTECT
+    )
     external_ref = models.CharField(max_length=100, blank=True)
     is_current = models.BooleanField(default=True)
 

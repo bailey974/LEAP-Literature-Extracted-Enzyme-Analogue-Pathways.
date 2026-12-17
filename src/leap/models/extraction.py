@@ -16,8 +16,8 @@ class ExtractionRun(TimeStamped):
         max_length=20, choices=JobStatus.choices, default=JobStatus.PENDING
     )
     celery_task_id = models.CharField(max_length=255, blank=True)
-    started_at = models.DateTimeField(null=True)
-    finished_at = models.DateTimeField(null=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
     error_message = models.TextField(blank=True)
     records_created = models.PositiveIntegerField(default=0)
     raw_response = models.TextField(blank=True)
@@ -45,7 +45,7 @@ class ExtractedRecord(TimeStamped):
         max_length=20, choices=ActivityResult.choices, blank=True
     )
     conditions_raw = models.JSONField(default=dict)
-    model_confidence = models.FloatField(null=True)
+    model_confidence = models.FloatField(null=True, blank=True)
     # Lets a later run over the same paper be recognised as repeating this
     # experiment. See build_match_key.
     match_key = models.CharField(max_length=650, db_index=True)

@@ -23,7 +23,7 @@ from .representations import ModelVersion
 class DatasetSnapshot(TimeStamped):
     name = models.CharField(max_length=200, unique=True)
     created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT
     )
     description = models.TextField(blank=True)
     observations = models.ManyToManyField(Observation, through="SnapshotMembership")
@@ -61,7 +61,7 @@ class EvaluationRun(TimeStamped):
     # on it and the dashboard groups by it.
     negatives_used = models.CharField(max_length=20, choices=NegativesUsed.choices)
     model_version = models.ForeignKey(
-        ModelVersion, null=True, on_delete=models.PROTECT
+        ModelVersion, null=True, blank=True, on_delete=models.PROTECT
     )
     split_strategy = models.CharField(max_length=100, blank=True)
     parameters = models.JSONField(default=dict)

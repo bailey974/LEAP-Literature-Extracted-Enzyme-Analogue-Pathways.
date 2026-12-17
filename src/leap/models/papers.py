@@ -13,13 +13,13 @@ class Paper(TimeStamped):
     doi = models.CharField(max_length=255, null=True, blank=True, unique=True)
     authors = models.TextField(blank=True)
     journal = models.CharField(max_length=300, blank=True)
-    year = models.PositiveSmallIntegerField(null=True)
+    year = models.PositiveSmallIntegerField(null=True, blank=True)
     abstract = models.TextField(blank=True)
     external_id = models.CharField(max_length=100, blank=True)
     source_url = models.URLField(blank=True)
     pdf = models.FileField(upload_to="papers/")
     sha256 = models.CharField(max_length=64, unique=True)
-    page_count = models.PositiveSmallIntegerField(null=True)
+    page_count = models.PositiveSmallIntegerField(null=True, blank=True)
     license_note = models.CharField(max_length=300, blank=True)
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT
@@ -44,8 +44,8 @@ class IngestionJob(TimeStamped):
     parser = models.CharField(max_length=50)
     parser_version = models.CharField(max_length=50, blank=True)
     full_text = models.TextField(blank=True)
-    started_at = models.DateTimeField(null=True)
-    finished_at = models.DateTimeField(null=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
     error_message = models.TextField(blank=True)
     chunk_count = models.PositiveIntegerField(default=0)
 

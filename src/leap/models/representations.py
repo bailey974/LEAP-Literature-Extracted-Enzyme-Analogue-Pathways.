@@ -12,7 +12,7 @@ class ModelVersion(TimeStamped):
     version = models.CharField(max_length=50)
     artifact_path = models.CharField(max_length=500, blank=True)
     parameters = models.JSONField(default=dict)
-    trained_at = models.DateTimeField(null=True)
+    trained_at = models.DateTimeField(null=True, blank=True)
     metrics = models.JSONField(default=dict)
     is_active = models.BooleanField(default=False)
     notes = models.TextField(blank=True)

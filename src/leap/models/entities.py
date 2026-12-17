@@ -16,7 +16,7 @@ from .papers import Paper
 
 class Organism(TimeStamped):
     name = models.CharField(max_length=300, unique=True)
-    ncbi_taxon_id = models.PositiveIntegerField(null=True, unique=True)
+    ncbi_taxon_id = models.PositiveIntegerField(null=True, blank=True, unique=True)
 
     def __str__(self):
         return self.name
@@ -29,7 +29,11 @@ class Enzyme(TimeStamped):
     ec_number = models.CharField(max_length=20, blank=True, db_index=True)
     name = models.CharField(max_length=300)
     organism = models.ForeignKey(
-        Organism, null=True, on_delete=models.PROTECT, related_name="enzymes"
+        Organism,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="enzymes",
     )
     sequence = models.TextField(blank=True)
     sequence_sha256 = models.CharField(max_length=64, blank=True, db_index=True)
@@ -84,7 +88,7 @@ class Mention(TimeStamped):
     )
     extracted_record = models.ForeignKey(
         ExtractedRecord,
-        null=True,
+        null=True, blank=True,
         on_delete=models.CASCADE,
         related_name="%(class)ss",
     )
@@ -93,7 +97,11 @@ class Mention(TimeStamped):
     )
     resolution_confidence = models.FloatField(null=True, blank=True)
     resolved_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
     )
     resolved_at = models.DateTimeField(null=True, blank=True)
 
@@ -119,13 +127,17 @@ class Mention(TimeStamped):
 
 class EnzymeMention(Mention):
     resolved_to = models.ForeignKey(
-        Enzyme, null=True, on_delete=models.PROTECT, related_name="mentions"
+        Enzyme, null=True, blank=True, on_delete=models.PROTECT, related_name="mentions"
     )
 
 
 class CompoundMention(Mention):
     resolved_to = models.ForeignKey(
-        Compound, null=True, on_delete=models.PROTECT, related_name="mentions"
+        Compound,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="mentions",
     )
 
 
@@ -140,13 +152,17 @@ class EntityMerge(TimeStamped):
     merged_from_id = models.BigIntegerField()
     merged_from_repr = models.TextField()
     merged_into_enzyme = models.ForeignKey(
-        Enzyme, null=True, on_delete=models.CASCADE, related_name="merges"
+        Enzyme, null=True, blank=True, on_delete=models.CASCADE, related_name="merges"
     )
     merged_into_compound = models.ForeignKey(
-        Compound, null=True, on_delete=models.CASCADE, related_name="merges"
+        Compound, null=True, blank=True, on_delete=models.CASCADE, related_name="merges"
     )
     merged_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
     )
     reason = models.TextField(blank=True)
 

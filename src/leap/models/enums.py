@@ -27,8 +27,8 @@ class EntityType(models.TextChoices):
 
 class DataSource(models.TextChoices):
     LITERATURE = "literature", "Literature"
-    BRENDA = "brenda", "Brenda"
-    UNIPROT = "uniprot", "Uniprot"
+    BRENDA = "brenda", "BRENDA"
+    UNIPROT = "uniprot", "UniProt"
     SYNTHETIC = "synthetic", "Synthetic"
     COMPUTED = "computed", "Computed"
 
@@ -67,15 +67,15 @@ class RejectionReason(models.TextChoices):
 class ResolutionMethod(models.TextChoices):
     MANUAL = "manual", "Manual"
     EXACT_MATCH = "exact_match", "Exact match"
-    UNIPROT_API = "uniprot_api", "Uniprot api"
-    PUBCHEM_API = "pubchem_api", "Pubchem api"
-    RDKIT_PARSE = "rdkit_parse", "Rdkit parse"
+    UNIPROT_API = "uniprot_api", "UniProt API"
+    PUBCHEM_API = "pubchem_api", "PubChem API"
+    RDKIT_PARSE = "rdkit_parse", "RDKit parse"
     FUZZY = "fuzzy", "Fuzzy"
-    LLM = "llm", "Llm"
+    LLM = "llm", "LLM"
 
 
 class ModelKind(models.TextChoices):
-    EXTRACTION_LLM = "extraction_llm", "Extraction llm"
+    EXTRACTION_LLM = "extraction_llm", "Extraction LLM"
     PROTEIN_EMBEDDER = "protein_embedder", "Protein embedder"
     CHEM_FINGERPRINT = "chem_fingerprint", "Chem fingerprint"
     GRAPH_SCORER = "graph_scorer", "Graph scorer"
@@ -83,9 +83,9 @@ class ModelKind(models.TextChoices):
 
 
 class ActivityMetric(models.TextChoices):
-    KCAT = "kcat", "Kcat"
+    KCAT = "kcat", "kcat"
     KM = "km", "Km"
-    KCAT_KM = "kcat_km", "Kcat km"
+    KCAT_KM = "kcat_km", "kcat/Km"
     SPECIFIC_ACTIVITY = "specific_activity", "Specific activity"
     PERCENT_DEGRADATION = "percent_degradation", "Percent degradation"
     RELATIVE_ACTIVITY = "relative_activity", "Relative activity"

@@ -12,8 +12,8 @@ from .enums import GraphSyncMode, JobStatus
 
 
 class GraphSyncLog(TimeStamped):
-    started_at = models.DateTimeField(null=True)
-    finished_at = models.DateTimeField(null=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
     mode = models.CharField(max_length=20, choices=GraphSyncMode.choices)
     nodes_written = models.PositiveIntegerField(default=0)
     relationships_written = models.PositiveIntegerField(default=0)

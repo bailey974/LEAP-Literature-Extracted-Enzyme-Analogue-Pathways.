@@ -22,12 +22,12 @@ class PredictionRequest(TimeStamped):
     # Empty until the typed text (a name or a SMILES string) is resolved to a
     # compound, and resolution can fail, so a new request has no target yet.
     target_substrate = models.ForeignKey(
-        Compound, null=True, on_delete=models.PROTECT
+        Compound, null=True, blank=True, on_delete=models.PROTECT
     )
     target_substrate_text = models.CharField(max_length=300)
     target_product = models.ForeignKey(
         Compound,
-        null=True,
+        null=True, blank=True,
         on_delete=models.PROTECT,
         related_name="prediction_targets",
     )
@@ -39,12 +39,12 @@ class PredictionRequest(TimeStamped):
         default=PredictionStatus.RESOLVING,
     )
     celery_task_id = models.CharField(max_length=100, blank=True)
-    started_at = models.DateTimeField(null=True)
-    finished_at = models.DateTimeField(null=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
     error_message = models.TextField(blank=True)
     graph_config = models.JSONField(default=dict)
     model_version = models.ForeignKey(
-        ModelVersion, null=True, on_delete=models.PROTECT
+        ModelVersion, null=True, blank=True, on_delete=models.PROTECT
     )
 
     class Meta:
@@ -92,7 +92,7 @@ class CandidateEvidence(TimeStamped):
     )
     observation = models.ForeignKey(Observation, on_delete=models.PROTECT)
     relation = models.CharField(max_length=30)
-    weight = models.FloatField(null=True)
+    weight = models.FloatField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.relation} evidence for {self.candidate_result}"
