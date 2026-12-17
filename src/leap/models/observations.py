@@ -34,7 +34,7 @@ class DataImport(TimeStamped):
     )
     row_count = models.PositiveIntegerField(default=0)
     notes = models.TextField(blank=True)
-    source_file = models.FileField(blank=True)
+    source_file = models.FileField(upload_to="imports/", blank=True)
     parameters = models.JSONField(default=dict)
 
     def __str__(self):
@@ -48,7 +48,8 @@ class Observation(TimeStamped):
     )
     product = models.ForeignKey(
         Compound,
-        null=True, blank=True,
+        null=True,
+        blank=True,
         on_delete=models.PROTECT,
         related_name="observations_as_product",
     )
@@ -93,14 +94,26 @@ class Observation(TimeStamped):
             # unknown rows must not claim one.
             models.CheckConstraint(
                 condition=(
-                    models.Q(activity__in=[ActivityResult.INACTIVE, ActivityResult.WEAK])
+                    models.Q(
+                        activity__in=[ActivityResult.INACTIVE, ActivityResult.WEAK]
+                    )
                     & ~models.Q(negative_origin="")
                 )
                 | (
-                    models.Q(activity__in=[ActivityResult.ACTIVE, ActivityResult.UNKNOWN])
+                    models.Q(
+                        activity__in=[ActivityResult.ACTIVE, ActivityResult.UNKNOWN]
+                    )
                     & models.Q(negative_origin="")
                 ),
                 name="observation_negative_origin_required",
+            ),
+            # Nothing reports an enzyme turning a compound into itself, and a
+            # merge of two duplicate compounds can produce the row by
+            # accident, so catch it at the database rather than in the graph.
+            models.CheckConstraint(
+                condition=models.Q(product__isnull=True)
+                | ~models.Q(substrate=models.F("product")),
+                name="observation_substrate_is_not_product",
             ),
             # A synthetic row is generated, so it cannot cite a paper.
             models.CheckConstraint(

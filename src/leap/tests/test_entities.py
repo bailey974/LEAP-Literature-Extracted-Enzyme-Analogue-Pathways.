@@ -2,7 +2,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 
-from leap.models import Compound, DataSource, Enzyme
+from leap.models import Compound, DataSource, EntityMerge, EntityType, Enzyme
 
 from .factories import make_compound, make_enzyme, make_organism
 
@@ -54,6 +54,34 @@ class EnzymeConstraintTests(TestCase):
         make_enzyme()
         make_enzyme()
         self.assertEqual(Enzyme.objects.count(), 2)
+
+
+    def test_an_empty_accession_does_not_count_as_identifiable(self):
+        # "" is not NULL, so without the extra clause a blank accession would
+        # satisfy the constraint and leave an enzyme nothing can identify.
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Enzyme.objects.create(
+                uniprot_accession="", name="", source=DataSource.LITERATURE
+            )
+
+
+class EntityMergeConstraintTests(TestCase):
+    def test_a_merge_needs_exactly_one_target(self):
+        for targets in (
+            {},
+            {
+                "merged_into_enzyme": make_enzyme(),
+                "merged_into_compound": make_compound(),
+            },
+        ):
+            with self.subTest(targets=sorted(targets)):
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    EntityMerge.objects.create(
+                        entity_type=EntityType.ENZYME,
+                        merged_from_id=1,
+                        merged_from_repr="gone",
+                        **targets,
+                    )
 
 
 class CompoundTests(TestCase):

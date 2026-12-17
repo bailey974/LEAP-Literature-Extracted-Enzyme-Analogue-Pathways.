@@ -41,7 +41,10 @@ class IngestionJobTests(TestCase):
         self.assertEqual(job.status, JobStatus.PENDING)
         self.assertEqual(job.chunk_count, 0)
 
-    def test_deleting_a_paper_deletes_its_jobs_and_chunks(self):
+    def test_deleting_an_unextracted_paper_deletes_its_jobs_and_chunks(self):
+        # Only an unextracted paper: an ExtractedRecord PROTECTs its run, and
+        # the collector honours that even inside this cascade, so a paper the
+        # LLM has read cannot be deleted at all. See Paper's docstring.
         chunk = make_chunk()
         chunk.paper.delete()
         self.assertEqual(IngestionJob.objects.count(), 0)

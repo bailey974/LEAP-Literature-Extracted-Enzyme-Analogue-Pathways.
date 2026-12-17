@@ -1,9 +1,14 @@
+from io import StringIO
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 
 from leap.models import (
     ActivityResult,
+    DataImport,
     DataSource,
     NegativeOrigin,
     NegativesUsed,
@@ -11,6 +16,7 @@ from leap.models import (
 )
 
 from .factories import (
+    make_compound,
     make_data_import,
     make_enzyme,
     make_extracted_record,
@@ -102,6 +108,23 @@ class ObservationConstraintTests(TestCase):
         with self.assertRaises(ProtectedError):
             row.enzyme.delete()
 
+    def test_a_compound_cannot_be_both_substrate_and_product(self):
+        # Nothing reports an enzyme turning a compound into itself, and a
+        # merge of two duplicate compounds can produce the row by accident.
+        compound = make_compound()
+        self.assertRejected(substrate=compound, product=compound)
+
+    def test_a_product_may_still_be_absent(self):
+        self.assertIsNone(make_observation(product=None).product)
+
+
+class DataImportTests(TestCase):
+    def test_uploaded_files_land_in_their_own_directory(self):
+        # Without upload_to, an import dump lands loose in MEDIA_ROOT next to
+        # the papers.
+        field = DataImport._meta.get_field("source_file")
+        self.assertEqual(field.upload_to, "imports/")
+
 
 class LabelSetTests(TestCase):
     def setUp(self):
@@ -167,3 +190,67 @@ class LabelSetTests(TestCase):
         self.assertEqual(
             Observation.objects.for_negatives_used(NegativesUsed.NONE).count(), 0
         )
+
+    def test_for_negatives_used_refuses_an_unrecognised_value(self):
+        # An empty negative set in the one arm the project turns on would read
+        # as "real negatives did not help", not as a typo.
+        with self.assertRaisesMessage(ValueError, "real-only"):
+            Observation.objects.for_negatives_used("real-only")
+
+
+class CheckDuplicateObservationsCommandTests(TestCase):
+    """Double-counting the match key cannot see, because it keys on text."""
+
+    def test_command_reports_a_pair_counted_twice_in_one_paper(self):
+        paper = make_paper()
+        enzyme = make_enzyme()
+        substrate = make_compound()
+        for _ in range(2):
+            make_observation(
+                enzyme=enzyme,
+                substrate=substrate,
+                extracted_record=make_extracted_record(paper=paper),
+            )
+
+        out = StringIO()
+        with self.assertRaises(CommandError):
+            call_command("check_duplicate_observations", stdout=out)
+
+        self.assertIn(
+            f"paper {paper.id} enzyme {enzyme.id} substrate {substrate.id}",
+            out.getvalue(),
+        )
+        self.assertIn("2 current observations", out.getvalue())
+
+    def test_command_ignores_a_superseded_duplicate(self):
+        paper = make_paper()
+        enzyme = make_enzyme()
+        substrate = make_compound()
+        make_observation(
+            enzyme=enzyme,
+            substrate=substrate,
+            extracted_record=make_extracted_record(paper=paper),
+        )
+        make_observation(
+            enzyme=enzyme,
+            substrate=substrate,
+            is_current=False,
+            extracted_record=make_extracted_record(paper=paper),
+        )
+
+        out = StringIO()
+        call_command("check_duplicate_observations", stdout=out)
+
+        self.assertIn("No duplicated current observations.", out.getvalue())
+
+    def test_command_passes_when_two_papers_report_one_pair(self):
+        # Two papers reporting one pair is evidence, not double-counting.
+        enzyme = make_enzyme()
+        substrate = make_compound()
+        make_observation(enzyme=enzyme, substrate=substrate)
+        make_observation(enzyme=enzyme, substrate=substrate)
+
+        out = StringIO()
+        call_command("check_duplicate_observations", stdout=out)
+
+        self.assertIn("No duplicated current observations.", out.getvalue())

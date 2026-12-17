@@ -6,7 +6,16 @@ from .enums import ChunkKind, JobStatus
 
 
 class Paper(TimeStamped):
-    """An uploaded scientific paper and its bibliographic details."""
+    """An uploaded scientific paper and its bibliographic details.
+
+    Jobs, chunks, runs and records all CASCADE from here, but a paper that has
+    been extracted is effectively PROTECTed all the same: the delete collector
+    gathers the `ExtractionRun` rows and the `ExtractedRecord` rows together,
+    and `ExtractedRecord.extraction_run` is PROTECT, so the delete raises
+    `ProtectedError` even though nothing on the path from `Paper` says so. In
+    practice only a paper nothing has read yet can be deleted -- which is the
+    behaviour we want, since a reviewed record is evidence.
+    """
 
     title = models.CharField(max_length=500)
     # null, not "", for a missing DOI: unique blank strings would collide.
@@ -21,9 +30,7 @@ class Paper(TimeStamped):
     sha256 = models.CharField(max_length=64, unique=True)
     page_count = models.PositiveSmallIntegerField(null=True, blank=True)
     license_note = models.CharField(max_length=300, blank=True)
-    uploaded_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT
-    )
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
 
     def __str__(self):
         return self.title

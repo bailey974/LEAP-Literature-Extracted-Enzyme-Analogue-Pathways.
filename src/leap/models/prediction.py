@@ -27,7 +27,8 @@ class PredictionRequest(TimeStamped):
     target_substrate_text = models.CharField(max_length=300)
     target_product = models.ForeignKey(
         Compound,
-        null=True, blank=True,
+        null=True,
+        blank=True,
         on_delete=models.PROTECT,
         related_name="prediction_targets",
     )
@@ -80,7 +81,6 @@ class CandidateResult(TimeStamped):
                 name="candidate_enzyme_unique_per_request",
             ),
         ]
-        ordering = ["request", "rank"]
 
     def __str__(self):
         return f"#{self.rank} {self.enzyme}"

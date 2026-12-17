@@ -43,9 +43,14 @@ class Enzyme(TimeStamped):
     class Meta:
         constraints = [
             # An enzyme needs an accession, or else a name and an organism.
-            # A blank name is "" rather than NULL, so compare against "".
+            # A blank accession or name is "" rather than NULL, so each is
+            # compared against "" as well: an empty-string accession
+            # identifies nothing.
             models.CheckConstraint(
-                condition=models.Q(uniprot_accession__isnull=False)
+                condition=(
+                    models.Q(uniprot_accession__isnull=False)
+                    & ~models.Q(uniprot_accession="")
+                )
                 | (~models.Q(name="") & models.Q(organism__isnull=False)),
                 name="enzyme_identifiable",
             )
@@ -88,7 +93,8 @@ class Mention(TimeStamped):
     )
     extracted_record = models.ForeignKey(
         ExtractedRecord,
-        null=True, blank=True,
+        null=True,
+        blank=True,
         on_delete=models.CASCADE,
         related_name="%(class)ss",
     )
@@ -165,6 +171,23 @@ class EntityMerge(TimeStamped):
         related_name="+",
     )
     reason = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            # An audit row that names no survivor, or two, says nothing about
+            # where the deleted entity went.
+            models.CheckConstraint(
+                condition=models.Q(
+                    merged_into_enzyme__isnull=False,
+                    merged_into_compound__isnull=True,
+                )
+                | models.Q(
+                    merged_into_enzyme__isnull=True,
+                    merged_into_compound__isnull=False,
+                ),
+                name="entity_merge_has_one_target",
+            )
+        ]
 
     def __str__(self):
         return f"{self.entity_type} {self.merged_from_id} merged away"

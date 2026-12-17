@@ -31,8 +31,8 @@ from .extraction import EvidenceSnippet, ExtractedRecord, ExtractionRun
 from .graph import GraphSyncLog
 from .observations import DataImport, Observation
 from .papers import DocumentChunk, IngestionJob, Paper
-from .representations import CompoundFingerprint, ModelVersion, ProteinEmbedding
 from .prediction import CandidateEvidence, CandidateResult, PredictionRequest
+from .representations import CompoundFingerprint, ModelVersion, ProteinEmbedding
 from .review import ReviewDecision
 
 __all__ = [

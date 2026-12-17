@@ -36,11 +36,19 @@ class ObservationQuerySet(models.QuerySet):
         return self.filter(activity=ActivityResult.WEAK)
 
     def for_negatives_used(self, value):
-        """The negative examples a model trained with `value` would see."""
+        """The negative examples a model trained with `value` would see.
+
+        Raises ValueError for anything that is not a NegativesUsed member.
+        Returning an empty set instead would read as "real negatives did not
+        help" rather than as the typo it is, in the one arm the whole project
+        turns on.
+        """
         if value == NegativesUsed.SYNTHETIC_ONLY:
             return self.synthetic_negatives()
         if value == NegativesUsed.REAL_ONLY:
             return self.real_negatives()
         if value == NegativesUsed.COMBINED:
             return self.real_negatives() | self.synthetic_negatives()
-        return self.none()
+        if value == NegativesUsed.NONE:
+            return self.none()
+        raise ValueError(f"Unknown negatives_used: {value!r}")

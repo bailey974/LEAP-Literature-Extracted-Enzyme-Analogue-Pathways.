@@ -103,6 +103,22 @@ class EvaluationRunTests(TestCase):
         with self.assertRaises(ProtectedError):
             run.snapshot.delete()
 
+    def test_a_run_names_the_negatives_it_saw(self):
+        # The one query the research question is reproduced from: a run's
+        # snapshot, narrowed to the negative set the run says it used.
+        snapshot = make_snapshot()
+        real = make_observation(activity=ActivityResult.INACTIVE)
+        synthetic = make_observation(source=DataSource.SYNTHETIC)
+        for observation in (real, synthetic, make_observation()):
+            make_snapshot_membership(snapshot=snapshot, observation=observation)
+        run = make_evaluation_run(
+            snapshot=snapshot, negatives_used=NegativesUsed.REAL_ONLY
+        )
+
+        negatives = run.snapshot.observations.for_negatives_used(run.negatives_used)
+
+        self.assertEqual(list(negatives), [real])
+
     def test_metrics_and_parameters_default_to_empty(self):
         run = make_evaluation_run()
         run.refresh_from_db()
