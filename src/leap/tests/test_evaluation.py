@@ -4,6 +4,7 @@ from django.test import TestCase
 
 from leap.models import (
     ActivityResult,
+    DatasetSnapshot,
     DataSource,
     GraphSyncLog,
     GraphSyncMode,
@@ -11,6 +12,7 @@ from leap.models import (
     NegativeOrigin,
     NegativesUsed,
     Observation,
+    SnapshotMembership,
     SplitKind,
 )
 
@@ -58,7 +60,12 @@ class DatasetSnapshotTests(TestCase):
     def test_deleting_a_snapshot_removes_its_memberships_only(self):
         membership = make_snapshot_membership()
         observation = membership.observation
-        membership.snapshot.delete()
+        snapshot = membership.snapshot
+        snapshot.delete()
+        self.assertFalse(DatasetSnapshot.objects.filter(pk=snapshot.pk).exists())
+        self.assertFalse(
+            SnapshotMembership.objects.filter(pk=membership.pk).exists()
+        )
         self.assertTrue(Observation.objects.filter(pk=observation.pk).exists())
 
     def test_a_snapshot_name_is_unique(self):
@@ -106,10 +113,9 @@ class EvaluationRunTests(TestCase):
 
 class GraphSyncLogTests(TestCase):
     def test_a_log_row_can_be_stored_with_counts_defaulting_to_zero(self):
-        log = GraphSyncLog.objects.create(
-            mode=GraphSyncMode.FULL, status=JobStatus.PENDING
-        )
+        log = GraphSyncLog.objects.create(mode=GraphSyncMode.FULL)
         log.refresh_from_db()
+        self.assertEqual(log.status, JobStatus.PENDING)
         self.assertEqual((log.nodes_written, log.relationships_written), (0, 0))
         self.assertIsNone(log.started_at)
 
