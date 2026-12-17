@@ -27,7 +27,7 @@ from .entities import (
 from .extraction import EvidenceSnippet, ExtractedRecord, ExtractionRun
 from .observations import DataImport, Observation
 from .papers import DocumentChunk, IngestionJob, Paper
-from .representations import ModelVersion
+from .representations import CompoundFingerprint, ModelVersion, ProteinEmbedding
 from .review import ReviewDecision
 
 __all__ = [
@@ -52,6 +52,8 @@ __all__ = [
     "IngestionJob",
     "DocumentChunk",
     "ModelVersion",
+    "ProteinEmbedding",
+    "CompoundFingerprint",
     "Organism",
     "Enzyme",
     "Compound",

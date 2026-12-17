@@ -15,6 +15,7 @@ from leap.models import (
     ChunkKind,
     DataImport,
     Compound,
+    CompoundFingerprint,
     CompoundMention,
     DataSource,
     DocumentChunk,
@@ -31,6 +32,7 @@ from leap.models import (
     Observation,
     Organism,
     Paper,
+    ProteinEmbedding,
 )
 
 _counter = itertools.count(1)
@@ -317,3 +319,43 @@ def make_observation(**overrides):
         if "paper" not in fields and record is not None:
             fields["paper"] = record.paper
     return Observation.objects.create(**fields)
+
+
+def make_model_version(**overrides):
+    """Build a protein-embedder model version with a fresh name."""
+    n = next(_counter)
+    fields = {
+        "kind": ModelKind.PROTEIN_EMBEDDER,
+        "name": f"esm2-test-{n}",
+        "version": "1",
+    }
+    fields.update(overrides)
+    return ModelVersion.objects.create(**fields)
+
+
+def make_protein_embedding(**overrides):
+    """Build an embedding of a fresh enzyme by a fresh embedder version.
+
+    Only the path to the vector is stored; no file is written.
+    """
+    n = next(_counter)
+    fields = {"dim": 1280, "vector_path": f"embeddings/test-{n}.npy"}
+    fields.update(overrides)
+    if "enzyme" not in fields:
+        fields["enzyme"] = make_enzyme()
+    if "model_version" not in fields:
+        fields["model_version"] = make_model_version()
+    return ProteinEmbedding.objects.create(**fields)
+
+
+def make_compound_fingerprint(**overrides):
+    """Build a Morgan fingerprint of a fresh compound."""
+    fields = {
+        "fingerprint_type": "morgan2",
+        "bits": b"",
+        "rdkit_version": "2024.03.1",
+    }
+    fields.update(overrides)
+    if "compound" not in fields:
+        fields["compound"] = make_compound()
+    return CompoundFingerprint.objects.create(**fields)
