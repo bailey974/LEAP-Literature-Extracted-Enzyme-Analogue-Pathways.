@@ -34,6 +34,11 @@ class ReviewDecision(TimeStamped):
         }
     )
 
+    # Every entry carries all three: `corrected` is what reconstruction
+    # applies, and `original` is what the correction-rate metric compares it
+    # against. A half-filled entry breaks both.
+    CHANGE_KEYS = ("field", "original", "corrected")
+
     extracted_record = models.ForeignKey(ExtractedRecord, on_delete=models.PROTECT)
     reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     decision = models.CharField(max_length=30, choices=ReviewDecisionType.choices)
@@ -69,9 +74,13 @@ class ReviewDecision(TimeStamped):
             )
         problems = []
         for change in self.field_changes:
-            if not isinstance(change, dict) or "field" not in change:
-                problems.append(f"A change needs a 'field' key: {change!r}.")
-            elif not self.is_changeable_field(change["field"]):
+            if not isinstance(change, dict):
+                problems.append(f"A change must be a mapping: {change!r}.")
+                continue
+            missing = [key for key in self.CHANGE_KEYS if key not in change]
+            if missing:
+                problems.append(f"A change needs {', '.join(missing)}: {change!r}.")
+            if "field" in change and not self.is_changeable_field(change["field"]):
                 problems.append(f"{change['field']} is not a reviewable field.")
         if problems:
             raise ValidationError({"field_changes": problems})

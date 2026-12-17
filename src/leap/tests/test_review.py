@@ -136,6 +136,26 @@ class FieldChangesTests(TestCase):
         with self.assertRaises(ValidationError):
             decision.full_clean()
 
+    def test_a_change_without_a_corrected_value_is_rejected(self):
+        # Nothing could reconstruct the approved record from this.
+        decision = self.make_decision(
+            [{"field": "enzyme_text", "original": "lacase A"}]
+        )
+        with self.assertRaises(ValidationError):
+            decision.full_clean()
+
+    def test_a_change_without_an_original_value_is_rejected(self):
+        decision = self.make_decision(
+            [{"field": "enzyme_text", "corrected": "laccase A"}]
+        )
+        with self.assertRaises(ValidationError):
+            decision.full_clean()
+
+    def test_a_change_that_is_not_a_mapping_is_rejected(self):
+        decision = self.make_decision(["enzyme_text"])
+        with self.assertRaises(ValidationError):
+            decision.full_clean()
+
     def test_field_changes_must_be_a_list(self):
         decision = self.make_decision({"field": "enzyme_text"})
         with self.assertRaises(ValidationError):

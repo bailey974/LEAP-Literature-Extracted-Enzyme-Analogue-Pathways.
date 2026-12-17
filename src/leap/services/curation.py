@@ -12,6 +12,7 @@ without its observation, or a supersession that moved a record's state but not
 its observation, would corrupt the dataset quietly.
 """
 
+from contextlib import contextmanager
 from itertools import chain
 
 from django.db import transaction
@@ -31,6 +32,29 @@ APPROVING_DECISIONS = [
     ReviewDecisionType.APPROVE,
     ReviewDecisionType.APPROVE_WITH_EDITS,
 ]
+
+
+@contextmanager
+def _review_transition(record: ExtractedRecord):
+    """Run one transition, rolling the record back with the database.
+
+    `review_state` is assigned on the caller's instance before it is written,
+    so if anything later in the transition fails the instance would otherwise
+    be left claiming a state the database never took, and a view that catches
+    the error and re-renders from that instance would show it.
+    """
+    previous_state = record.review_state
+    try:
+        with transaction.atomic():
+            yield
+    except Exception:
+        record.review_state = previous_state
+        raise
+
+
+def _existing_observation(record: ExtractedRecord):
+    """The Observation this record has already earned, if any."""
+    return Observation.objects.filter(extracted_record=record).first()
 
 
 def _all_mentions_resolved(record: ExtractedRecord) -> bool:
@@ -106,10 +130,13 @@ def _supersede_earlier_runs(record: ExtractedRecord) -> None:
     for earlier in superseded:
         earlier.review_state = ReviewState.SUPERSEDED
         earlier.save(update_fields=["review_state", "updated_at"])
-        observation = Observation.objects.filter(extracted_record=earlier).first()
-        if observation is not None:
-            observation.is_current = False
-            observation.save(update_fields=["is_current", "updated_at"])
+        # An APPROVED record always has its Observation, since that state is
+        # only ever written alongside one. Reading it through the reverse
+        # accessor lets a breach of that surface instead of silently skipping
+        # the flip and leaving retired data in the dataset.
+        observation = earlier.observation
+        observation.is_current = False
+        observation.save(update_fields=["is_current", "updated_at"])
 
 
 def approve_record(
@@ -129,10 +156,16 @@ def approve_record(
 
     `observation_kwargs` carry the reviewed values a record does not hold in
     observation form: `activity` at the least, plus `negative_origin` for a
-    negative result.
+    negative result. Raises ValueError for a record that already has an
+    Observation.
     """
     changes = field_changes or []
-    with transaction.atomic():
+    with _review_transition(record):
+        if _existing_observation(record) is not None:
+            raise ValueError(
+                f"Record {record.pk} already has an observation. Approving it "
+                "again would try to record the same experiment twice."
+            )
         decision = ReviewDecision(
             extracted_record=record,
             reviewer=reviewer,
@@ -167,8 +200,8 @@ def promote_record(record: ExtractedRecord, **observation_kwargs) -> Observation
     ValueError if the record was never approved, or if a mention is still
     unresolved.
     """
-    with transaction.atomic():
-        existing = Observation.objects.filter(extracted_record=record).first()
+    with _review_transition(record):
+        existing = _existing_observation(record)
         if existing is not None:
             return existing
         if record.review_state != ReviewState.APPROVED_UNRESOLVED:
@@ -203,8 +236,20 @@ def promote_record(record: ExtractedRecord, **observation_kwargs) -> Observation
 def reject_record(
     record: ExtractedRecord, reviewer, reason: RejectionReason, note: str = ""
 ) -> ReviewDecision:
-    """Reject a record. Rejections carry no field changes (spec 7.3)."""
-    with transaction.atomic():
+    """Reject a record. Rejections carry no field changes (spec 7.3).
+
+    Raises ValueError for a record that already has an Observation: only
+    supersession may flip `is_current`, so rejecting one here would leave
+    rejected data in the validated dataset. Retracting an approval needs a
+    path of its own, and there is none yet.
+    """
+    with _review_transition(record):
+        if _existing_observation(record) is not None:
+            raise ValueError(
+                f"Record {record.pk} has an observation, and retracting one "
+                "is not implemented yet, so rejecting it would leave rejected "
+                "data in the validated dataset."
+            )
         decision = ReviewDecision(
             extracted_record=record,
             reviewer=reviewer,

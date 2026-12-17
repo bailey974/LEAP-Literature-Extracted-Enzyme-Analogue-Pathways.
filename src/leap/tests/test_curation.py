@@ -1,5 +1,7 @@
 """The two review transitions: approval with promotion, and supersession."""
 
+from unittest import mock
+
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.test import TestCase
@@ -14,6 +16,7 @@ from leap.models import (
     ReviewDecisionType,
     ReviewState,
 )
+from leap.services import curation
 from leap.services.curation import approve_record, promote_record, reject_record
 
 from .factories import (
@@ -103,7 +106,9 @@ class ApproveRecordTests(TestCase):
             approve_record(
                 record,
                 self.reviewer,
-                field_changes=[{"field": "resolved_to", "corrected": 1}],
+                field_changes=[
+                    {"field": "resolved_to", "original": None, "corrected": 1}
+                ],
                 **INACTIVE,
             )
         record.refresh_from_db()
@@ -124,6 +129,35 @@ class ApproveRecordTests(TestCase):
         record.refresh_from_db()
         self.assertEqual(record.review_state, ReviewState.PENDING)
         self.assertEqual(ReviewDecision.objects.count(), 0)
+
+    def test_a_failure_after_the_state_change_rolls_the_whole_thing_back(self):
+        # Supersession is the last step, so a failure there is the one that
+        # can leave the record saved as APPROVED. The patch is the only way to
+        # reach that path; what it proves is worth it. Note the assertion
+        # before refresh_from_db: a view that catches the error and re-renders
+        # from this instance must not be told the record was approved when the
+        # rolled-back row says PENDING.
+        record = make_record_with_mentions()
+        with mock.patch.object(
+            curation, "_supersede_earlier_runs", side_effect=RuntimeError("boom")
+        ):
+            with self.assertRaises(RuntimeError):
+                approve_record(record, self.reviewer, **INACTIVE)
+        self.assertEqual(record.review_state, ReviewState.PENDING)
+        record.refresh_from_db()
+        self.assertEqual(record.review_state, ReviewState.PENDING)
+        self.assertEqual(ReviewDecision.objects.count(), 0)
+        self.assertEqual(Observation.objects.count(), 0)
+
+    def test_approving_a_record_that_already_has_an_observation_raises(self):
+        record = make_record_with_mentions()
+        approve_record(record, self.reviewer, **INACTIVE)
+        with self.assertRaises(ValueError):
+            approve_record(record, self.reviewer, **INACTIVE)
+        record.refresh_from_db()
+        self.assertEqual(record.review_state, ReviewState.APPROVED)
+        self.assertEqual(Observation.objects.count(), 1)
+        self.assertEqual(ReviewDecision.objects.count(), 1)
 
 
 class PromoteRecordTests(TestCase):
@@ -201,6 +235,19 @@ class RejectRecordTests(TestCase):
         record = make_record_with_mentions()
         decision = reject_record(record, self.reviewer, RejectionReason.DUPLICATE)
         self.assertEqual(decision.field_changes, [])
+
+    def test_rejecting_a_record_that_already_has_an_observation_raises(self):
+        # Only supersession may flip is_current, so rejecting an approved
+        # record here would leave rejected data in the validated dataset.
+        # Retracting an approval needs a path of its own, and there is none.
+        record = make_record_with_mentions()
+        approve_record(record, self.reviewer, **INACTIVE)
+        with self.assertRaises(ValueError):
+            reject_record(record, self.reviewer, RejectionReason.WRONG_ENTITY)
+        record.refresh_from_db()
+        self.assertEqual(record.review_state, ReviewState.APPROVED)
+        self.assertTrue(Observation.objects.get().is_current)
+        self.assertEqual(ReviewDecision.objects.count(), 1)
 
 
 class SupersessionTests(TestCase):
