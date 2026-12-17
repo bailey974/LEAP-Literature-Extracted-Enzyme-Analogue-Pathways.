@@ -5,10 +5,13 @@ them live in a separate mention layer, so these rows hold only stable
 identifiers.
 """
 
+from django.conf import settings
 from django.db import models
 
-from .base import TimeStamped
-from .enums import DataSource
+from .base import TimeStamped, normalise_text
+from .enums import DataSource, ResolutionMethod
+from .extraction import ExtractedRecord
+from .papers import Paper
 
 
 class Organism(TimeStamped):
@@ -61,3 +64,60 @@ class Compound(TimeStamped):
 
     def __str__(self):
         return self.name
+
+
+class Mention(TimeStamped):
+    """The exact string one paper used for an enzyme or compound.
+
+    The text is kept as written so the mention can be resolved again when
+    better identifiers turn up. Until then `resolved_to` stays empty, and an
+    unresolved mention does not stop a reviewer approving a record. Each
+    concrete subclass adds its own `resolved_to`, since the two point at
+    different models.
+    """
+
+    surface_text = models.CharField(max_length=300)
+    normalised_text = models.CharField(max_length=300, db_index=True)
+    paper = models.ForeignKey(Paper, on_delete=models.CASCADE, related_name="+")
+    extracted_record = models.ForeignKey(
+        ExtractedRecord, null=True, on_delete=models.CASCADE, related_name="+"
+    )
+    resolution_method = models.CharField(
+        max_length=20, choices=ResolutionMethod.choices, blank=True
+    )
+    resolution_confidence = models.FloatField(null=True, blank=True)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        abstract = True
+
+    @staticmethod
+    def normalise(text: str) -> str:
+        return normalise_text(text)
+
+    @property
+    def is_resolved(self) -> bool:
+        # Read the id, not the object, so this never queries the database.
+        return self.resolved_to_id is not None
+
+    def save(self, *args, **kwargs):
+        self.normalised_text = self.normalise(self.surface_text)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.surface_text
+
+
+class EnzymeMention(Mention):
+    resolved_to = models.ForeignKey(
+        Enzyme, null=True, on_delete=models.PROTECT, related_name="mentions"
+    )
+
+
+class CompoundMention(Mention):
+    resolved_to = models.ForeignKey(
+        Compound, null=True, on_delete=models.PROTECT, related_name="mentions"
+    )

@@ -13,9 +13,11 @@ from django.contrib.auth import get_user_model
 from leap.models import (
     ChunkKind,
     Compound,
+    CompoundMention,
     DataSource,
     DocumentChunk,
     Enzyme,
+    EnzymeMention,
     EvidenceSnippet,
     ExtractedRecord,
     ExtractionRun,
@@ -176,3 +178,40 @@ def make_compound(**overrides):
     }
     fields.update(overrides)
     return Compound.objects.create(**fields)
+
+
+def _mention_fields(overrides, default_text):
+    """Shared defaults for the two mention builders.
+
+    The paper comes from the record when one is given, else a fresh paper.
+    An entity is only created when `resolved_to` is absent, so pass
+    `resolved_to=None` to get an unresolved mention.
+    """
+    fields = {"surface_text": default_text}
+    fields.update(overrides)
+    if "paper" not in fields:
+        record = fields.get("extracted_record")
+        fields["paper"] = record.paper if record else make_paper()
+    return fields
+
+
+def make_enzyme_mention(**overrides):
+    """Build an enzyme mention, resolved to a fresh enzyme by default.
+
+    Pass `resolved_to=None` for an unresolved one.
+    """
+    fields = _mention_fields(overrides, "laccase from Trametes versicolor")
+    if "resolved_to" not in fields:
+        fields["resolved_to"] = make_enzyme()
+    return EnzymeMention.objects.create(**fields)
+
+
+def make_compound_mention(**overrides):
+    """Build a compound mention, resolved to a fresh compound by default.
+
+    Pass `resolved_to=None` for an unresolved one.
+    """
+    fields = _mention_fields(overrides, "bisphenol A")
+    if "resolved_to" not in fields:
+        fields["resolved_to"] = make_compound()
+    return CompoundMention.objects.create(**fields)
