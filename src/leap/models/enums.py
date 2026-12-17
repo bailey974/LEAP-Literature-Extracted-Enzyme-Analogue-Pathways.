@@ -20,6 +20,11 @@ class ActivityResult(models.TextChoices):
     UNKNOWN = "unknown", "Unknown"
 
 
+class EntityType(models.TextChoices):
+    ENZYME = "enzyme", "Enzyme"
+    COMPOUND = "compound", "Compound"
+
+
 class DataSource(models.TextChoices):
     LITERATURE = "literature", "Literature"
     BRENDA = "brenda", "Brenda"

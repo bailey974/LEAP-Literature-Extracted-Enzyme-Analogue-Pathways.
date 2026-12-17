@@ -9,7 +9,7 @@ from django.conf import settings
 from django.db import models
 
 from .base import TimeStamped, normalise_text
-from .enums import DataSource, ResolutionMethod
+from .enums import DataSource, EntityType, ResolutionMethod
 from .extraction import ExtractedRecord
 from .papers import Paper
 
@@ -127,3 +127,28 @@ class CompoundMention(Mention):
     resolved_to = models.ForeignKey(
         Compound, null=True, on_delete=models.PROTECT, related_name="mentions"
     )
+
+
+class EntityMerge(TimeStamped):
+    """Audit record of a duplicate enzyme or compound folded into another.
+
+    The duplicate row is deleted, so what it was is kept as text. Exactly one
+    of the two `merged_into_*` fields is set, matching `entity_type`.
+    """
+
+    entity_type = models.CharField(max_length=20, choices=EntityType.choices)
+    merged_from_id = models.BigIntegerField()
+    merged_from_repr = models.TextField()
+    merged_into_enzyme = models.ForeignKey(
+        Enzyme, null=True, on_delete=models.CASCADE, related_name="merges"
+    )
+    merged_into_compound = models.ForeignKey(
+        Compound, null=True, on_delete=models.CASCADE, related_name="merges"
+    )
+    merged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    reason = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"{self.entity_type} {self.merged_from_id} merged away"
