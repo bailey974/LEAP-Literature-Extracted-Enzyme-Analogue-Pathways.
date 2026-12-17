@@ -86,6 +86,13 @@ def _supersede_earlier_runs(record: ExtractedRecord) -> None:
     and the training set. The match key already begins with the paper id, so
     matching on it keeps this inside one paper. Nothing is deleted: the old
     rows are the before-and-after evidence for extraction accuracy.
+
+    Call this only when `record` has just gained its Observation. The
+    invariant is at most one current Observation per match key, and never
+    zero while an approved record for that key exists: retiring the earlier
+    row before the new one exists would deduplicate nothing and take a
+    genuine reported experiment out of the dataset until a human gets round
+    to resolving the mentions.
     """
     # Read the matches out before changing them: the loop body moves each one
     # out of the state the filter selects on.
@@ -113,11 +120,12 @@ def approve_record(
 ) -> ReviewDecision:
     """Approve a record, creating its Observation if one can exist yet.
 
-    With every mention resolved the same transaction creates the Observation
-    and the record becomes APPROVED. Otherwise the decision is still written,
-    its `observation` stays null, and the record waits in APPROVED_UNRESOLVED
-    for `promote_record`. Either way the approval retires the matching record
-    from any earlier run of the same paper.
+    With every mention resolved the same transaction creates the Observation,
+    the record becomes APPROVED, and the matching record from an earlier run
+    of the same paper is retired. Otherwise the decision is still written, its
+    `observation` stays null, and the record waits in APPROVED_UNRESOLVED for
+    `promote_record`, which supersedes the earlier run when it creates the
+    Observation.
 
     `observation_kwargs` carry the reviewed values a record does not hold in
     observation form: `activity` at the least, plus `negative_origin` for a
@@ -145,7 +153,8 @@ def approve_record(
             record.review_state = ReviewState.APPROVED_UNRESOLVED
         decision.save()
         record.save(update_fields=["review_state", "updated_at"])
-        _supersede_earlier_runs(record)
+        if decision.observation_id is not None:
+            _supersede_earlier_runs(record)
         return decision
 
 

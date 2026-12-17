@@ -217,6 +217,14 @@ class SupersessionTests(TestCase):
         approve_record(record, self.reviewer, **INACTIVE)
         return record
 
+    def current_count(self, match_key):
+        """Current observations of the experiment `match_key` identifies."""
+        return (
+            Observation.objects.current()
+            .filter(extracted_record__match_key=match_key)
+            .count()
+        )
+
     def test_approving_a_rerun_record_supersedes_the_earlier_one(self):
         old_record = self.approve_on(self.first_run)
         old_observation = Observation.objects.get(extracted_record=old_record)
@@ -261,11 +269,11 @@ class SupersessionTests(TestCase):
         pending.refresh_from_db()
         self.assertEqual(pending.review_state, ReviewState.PENDING)
 
-    def test_approving_an_unresolved_rerun_supersedes_the_earlier_one(self):
-        # The reviewer has said the rerun is the right version of this
-        # experiment, so the earlier one is retired even though the rerun's
-        # observation has to wait for resolution. Nothing is deleted: the old
-        # observation stays as before/after evidence.
+    def test_approving_an_unresolved_rerun_leaves_the_earlier_one_current(self):
+        # Supersession deduplicates observations, and there is nothing to
+        # deduplicate until the rerun has one. Retiring the earlier record now
+        # would drop a genuine reported experiment out of the dataset for as
+        # long as a human takes to resolve the mentions.
         old_record = self.approve_on(self.first_run)
         old_observation = Observation.objects.get(extracted_record=old_record)
         new_record = make_record_with_mentions(
@@ -275,9 +283,38 @@ class SupersessionTests(TestCase):
 
         old_record.refresh_from_db()
         old_observation.refresh_from_db()
+        new_record.refresh_from_db()
+        self.assertEqual(old_record.match_key, new_record.match_key)
+        self.assertEqual(new_record.review_state, ReviewState.APPROVED_UNRESOLVED)
+        self.assertEqual(old_record.review_state, ReviewState.APPROVED)
+        self.assertTrue(old_observation.is_current)
+        self.assertEqual(self.current_count(old_record.match_key), 1)
+
+    def test_promoting_the_rerun_completes_the_swap(self):
+        # One current observation at every step, and never none: the rerun
+        # takes over only once its own observation exists.
+        old_record = self.approve_on(self.first_run)
+        old_observation = Observation.objects.get(extracted_record=old_record)
+        match_key = old_record.match_key
+        self.assertEqual(self.current_count(match_key), 1)
+
+        new_record = make_record_with_mentions(
+            extraction_run=self.second_run, enzyme_resolved=False
+        )
+        approve_record(new_record, self.reviewer, **INACTIVE)
+        self.assertEqual(self.current_count(match_key), 1)
+
+        resolve_mentions(new_record)
+        new_observation = promote_record(new_record, **INACTIVE)
+
+        old_record.refresh_from_db()
+        old_observation.refresh_from_db()
+        new_record.refresh_from_db()
         self.assertEqual(old_record.review_state, ReviewState.SUPERSEDED)
         self.assertFalse(old_observation.is_current)
-        self.assertEqual(Observation.objects.current().count(), 0)
+        self.assertEqual(new_record.review_state, ReviewState.APPROVED)
+        self.assertTrue(new_observation.is_current)
+        self.assertEqual(self.current_count(match_key), 1)
 
     def test_promoting_a_rerun_supersedes_a_record_approved_meanwhile(self):
         new_record = make_record_with_mentions(
