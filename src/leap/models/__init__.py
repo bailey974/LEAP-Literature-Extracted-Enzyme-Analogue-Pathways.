@@ -26,7 +26,9 @@ from .entities import (
     Mention,
     Organism,
 )
+from .evaluation import DatasetSnapshot, EvaluationRun, SnapshotMembership
 from .extraction import EvidenceSnippet, ExtractedRecord, ExtractionRun
+from .graph import GraphSyncLog
 from .observations import DataImport, Observation
 from .papers import DocumentChunk, IngestionJob, Paper
 from .representations import CompoundFingerprint, ModelVersion, ProteinEmbedding
@@ -74,4 +76,8 @@ __all__ = [
     "PredictionRequest",
     "CandidateResult",
     "CandidateEvidence",
+    "DatasetSnapshot",
+    "SnapshotMembership",
+    "EvaluationRun",
+    "GraphSyncLog",
 ]

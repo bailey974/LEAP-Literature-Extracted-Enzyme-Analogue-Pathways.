@@ -19,10 +19,12 @@ from leap.models import (
     Compound,
     CompoundFingerprint,
     CompoundMention,
+    DatasetSnapshot,
     DataSource,
     DocumentChunk,
     Enzyme,
     EnzymeMention,
+    EvaluationRun,
     EvidenceSnippet,
     ExtractedRecord,
     ExtractionRun,
@@ -31,11 +33,14 @@ from leap.models import (
     ModelKind,
     ModelVersion,
     NegativeOrigin,
+    NegativesUsed,
     Observation,
     Organism,
     Paper,
     PredictionRequest,
     ProteinEmbedding,
+    SnapshotMembership,
+    SplitKind,
 )
 
 _counter = itertools.count(1)
@@ -394,3 +399,32 @@ def make_candidate_evidence(**overrides):
     if "observation" not in fields:
         fields["observation"] = make_observation()
     return CandidateEvidence.objects.create(**fields)
+
+
+def make_snapshot(**overrides):
+    """Build an empty dataset snapshot with a fresh name."""
+    n = next(_counter)
+    fields = {"name": f"snapshot-{n}"}
+    fields.update(overrides)
+    return DatasetSnapshot.objects.create(**fields)
+
+
+def make_snapshot_membership(**overrides):
+    """Put a fresh observation in a fresh snapshot, in the train split."""
+    fields = {"split": SplitKind.TRAIN}
+    fields.update(overrides)
+    if "snapshot" not in fields:
+        fields["snapshot"] = make_snapshot()
+    if "observation" not in fields:
+        fields["observation"] = make_observation()
+    return SnapshotMembership.objects.create(**fields)
+
+
+def make_evaluation_run(**overrides):
+    """Build a run over a fresh snapshot, using combined negatives."""
+    n = next(_counter)
+    fields = {"name": f"run-{n}", "negatives_used": NegativesUsed.COMBINED}
+    fields.update(overrides)
+    if "snapshot" not in fields:
+        fields["snapshot"] = make_snapshot()
+    return EvaluationRun.objects.create(**fields)
