@@ -16,6 +16,7 @@ from .enums import (
     ReviewState,
     SplitKind,
 )
+from .representations import ModelVersion
 
 __all__ = [
     "TimeStamped",
@@ -35,4 +36,5 @@ __all__ = [
     "ReviewDecisionType",
     "ReviewState",
     "SplitKind",
+    "ModelVersion",
 ]
