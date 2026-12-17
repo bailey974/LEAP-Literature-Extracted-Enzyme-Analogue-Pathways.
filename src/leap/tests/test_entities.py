@@ -55,7 +55,6 @@ class EnzymeConstraintTests(TestCase):
         make_enzyme()
         self.assertEqual(Enzyme.objects.count(), 2)
 
-
     def test_an_empty_accession_does_not_count_as_identifiable(self):
         # "" is not NULL, so without the extra clause a blank accession would
         # satisfy the constraint and leave an enzyme nothing can identify.

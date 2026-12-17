@@ -58,6 +58,13 @@ class AdminRegistrationTests(TestCase):
         # curator can still fix an assay condition.
         observation = make_observation()
         observation_admin = admin.site._registry[Observation]
+        # Read-only fields are read-only on the add form too, so a
+        # hand-written row would save with source="" -- blank provenance,
+        # which is what these fields exist to prevent.
+        self.assertFalse(observation_admin.has_add_permission(self.request))
+        self.assertTrue(
+            observation_admin.has_change_permission(self.request, observation)
+        )
         self.assertEqual(
             set(observation_admin.get_readonly_fields(self.request, observation)),
             {

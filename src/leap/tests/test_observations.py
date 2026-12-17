@@ -243,6 +243,22 @@ class CheckDuplicateObservationsCommandTests(TestCase):
 
         self.assertIn("No duplicated current observations.", out.getvalue())
 
+    def test_command_ignores_paperless_rows(self):
+        # Imported and synthetic rows have no paper. Grouping them together
+        # would make the command fail on any dataset holding more than one
+        # synthetic negative, which is every dataset it will ever run on.
+        enzyme = make_enzyme()
+        substrate = make_compound()
+        for _ in range(2):
+            make_observation(
+                enzyme=enzyme, substrate=substrate, source=DataSource.SYNTHETIC
+            )
+
+        out = StringIO()
+        call_command("check_duplicate_observations", stdout=out)
+
+        self.assertIn("No duplicated current observations.", out.getvalue())
+
     def test_command_passes_when_two_papers_report_one_pair(self):
         # Two papers reporting one pair is evidence, not double-counting.
         enzyme = make_enzyme()

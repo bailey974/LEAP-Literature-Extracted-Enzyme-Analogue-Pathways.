@@ -31,6 +31,12 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         duplicates = (
             Observation.objects.current()
+            # Only rows that cite a paper. Imported and synthetic rows have no
+            # paper, so without this they all collapse into one paper_id=None
+            # group and the second synthetic negative for any pair reads as a
+            # duplicate. Double-counting one paper's experiment is the thing
+            # being looked for; a generator making two rows is not.
+            .filter(paper__isnull=False)
             .values(*KEY_FIELDS)
             .annotate(count=Count("id"))
             .filter(count__gt=1)

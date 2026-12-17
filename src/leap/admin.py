@@ -153,6 +153,14 @@ class ObservationAdmin(admin.ModelAdmin):
         "data_import",
     )
 
+    # Read-only fields are read-only on the add form too, so an Observation
+    # typed in here would save with source="" -- blank provenance, which is
+    # the anti-goal the source/negative_origin pair exists to prevent. An
+    # observation comes from the curation service or from a DataImport; there
+    # is no hand-written case to serve.
+    def has_add_permission(self, request):
+        return False
+
 
 # Representations
 admin.site.register(ModelVersion)

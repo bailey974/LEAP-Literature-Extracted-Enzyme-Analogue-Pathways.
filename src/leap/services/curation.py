@@ -184,9 +184,10 @@ def _supersede_earlier_runs(record: ExtractedRecord) -> None:
     genuine reported experiment out of the dataset until a human got round to
     resolving the mentions.
 
-    What this guarantees is one current Observation per match key *per
-    extraction run*, not one per match key: a single run that reports the same
-    pair twice leaves both current, and that is deliberate -- see
+    What this guarantees is not one current Observation per match key, but
+    that all current observations for a key come from a single run, the newest
+    approved one. A run that reports the same pair twice leaves both of them
+    current, and that is deliberate -- see
     `test_a_matching_record_in_the_same_run_is_not_superseded`. Deciding
     whether those are one experiment or two is a curation question the match
     key cannot answer, and `check_duplicate_observations` reports them.
