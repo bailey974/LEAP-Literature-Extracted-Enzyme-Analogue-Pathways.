@@ -12,7 +12,10 @@ from django.contrib.auth import get_user_model
 
 from leap.models import (
     ChunkKind,
+    Compound,
+    DataSource,
     DocumentChunk,
+    Enzyme,
     EvidenceSnippet,
     ExtractedRecord,
     ExtractionRun,
@@ -20,6 +23,7 @@ from leap.models import (
     JobStatus,
     ModelKind,
     ModelVersion,
+    Organism,
     Paper,
 )
 
@@ -134,3 +138,41 @@ def make_snippet(**overrides):
             paper=fields["chunk"].paper
         )
     return EvidenceSnippet.objects.create(**fields)
+
+
+def make_organism(**overrides):
+    n = next(_counter)
+    fields = {"name": f"Test organism {n}"}
+    fields.update(overrides)
+    return Organism.objects.create(**fields)
+
+
+def make_enzyme(**overrides):
+    """Build an enzyme identified by a fresh UniProt accession.
+
+    Pass `uniprot_accession=None` with a `name` and `organism` to build one
+    identified by name and organism instead.
+    """
+    n = next(_counter)
+    fields = {
+        "uniprot_accession": f"P{n:05d}",
+        "name": f"Test laccase {n}",
+        "source": DataSource.UNIPROT,
+    }
+    fields.update(overrides)
+    return Enzyme.objects.create(**fields)
+
+
+def make_compound(**overrides):
+    """Build a compound with a fresh InChIKey (27 characters).
+
+    Pass `inchikey=None` for a name-only compound.
+    """
+    n = next(_counter)
+    fields = {
+        "inchikey": f"TESTKEY{n:013d}-UHFFFAOYSA-N",
+        "name": f"Test compound {n}",
+        "source": DataSource.LITERATURE,
+    }
+    fields.update(overrides)
+    return Compound.objects.create(**fields)

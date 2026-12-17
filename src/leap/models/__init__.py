@@ -16,6 +16,7 @@ from .enums import (
     ReviewState,
     SplitKind,
 )
+from .entities import Compound, Enzyme, Organism
 from .extraction import EvidenceSnippet, ExtractedRecord, ExtractionRun
 from .papers import DocumentChunk, IngestionJob, Paper
 from .representations import ModelVersion
@@ -42,6 +43,9 @@ __all__ = [
     "IngestionJob",
     "DocumentChunk",
     "ModelVersion",
+    "Organism",
+    "Enzyme",
+    "Compound",
     "ExtractionRun",
     "ExtractedRecord",
     "EvidenceSnippet",
