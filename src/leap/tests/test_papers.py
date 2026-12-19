@@ -23,6 +23,19 @@ class PaperTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             make_paper(sha256="b" * 64, doi="10.1000/x")
 
+    def test_doi_is_normalised_on_save(self):
+        paper = make_paper(doi="https://doi.org/10.1000/ABC")
+        self.assertEqual(paper.doi, "10.1000/abc")
+
+    def test_a_doi_pasted_with_a_prefix_matches_the_bare_one(self):
+        make_paper(sha256="a" * 64, doi="10.1000/abc")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            make_paper(sha256="b" * 64, doi="doi:10.1000/ABC")
+
+    def test_a_missing_doi_stays_null(self):
+        paper = make_paper(doi=None)
+        self.assertIsNone(paper.doi)
+
     def test_factory_defaults_do_not_collide(self):
         make_paper()
         make_paper()

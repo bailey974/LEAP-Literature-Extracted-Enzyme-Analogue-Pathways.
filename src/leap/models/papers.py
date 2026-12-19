@@ -32,6 +32,36 @@ class Paper(TimeStamped):
     license_note = models.CharField(max_length=300, blank=True)
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
 
+    #: What a researcher pastes in front of a DOI when copying it from a page.
+    DOI_PREFIXES = (
+        "https://doi.org/",
+        "http://doi.org/",
+        "https://dx.doi.org/",
+        "http://dx.doi.org/",
+        "doi:",
+    )
+
+    @classmethod
+    def normalise_doi(cls, doi: str) -> str:
+        """Lowercase and strip any URL prefix (spec 7.1).
+
+        `doi` is unique so that a second PDF of one paper is linked to the
+        paper that exists rather than filed as a new one. Stored verbatim,
+        `10.1000/X` and `https://doi.org/10.1000/x` are different strings, and
+        the dedupe quietly stops working.
+        """
+        doi = doi.strip().lower()
+        for prefix in cls.DOI_PREFIXES:
+            if doi.startswith(prefix):
+                doi = doi[len(prefix) :]
+                break
+        return doi.strip("/")
+
+    def save(self, *args, **kwargs):
+        if self.doi:
+            self.doi = self.normalise_doi(self.doi)
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return self.title
 
