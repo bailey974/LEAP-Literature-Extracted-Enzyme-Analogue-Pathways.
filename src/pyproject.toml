@@ -1,9 +1,9 @@
 [project]
-name = "src"
+name = "leap"
 version = "0.1.0"
-description = "Add your description here"
+description = "LEAP: extract enzyme experiment results from literature and rank candidate enzymes for a target pollutant"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "django>=5.2.17",
 ]
