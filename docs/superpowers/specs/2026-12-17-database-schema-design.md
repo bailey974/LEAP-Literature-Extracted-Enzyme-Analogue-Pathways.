@@ -307,6 +307,12 @@ comparison, so it is defined narrowly and precisely:
 
 Reversing a decision means adding a new `ReviewDecision`, not editing the old
 one. The latest decision wins, and `ExtractedRecord.review_state` mirrors it.
+Rejecting a record that was approved earlier therefore retracts the approval:
+its `Observation.is_current` becomes False, the row itself is kept as
+before/after evidence, and re-approving reinstates that same row rather than
+recording the experiment twice. Retraction and supersession are the only two
+transitions that touch `is_current`, and both live in
+`leap/services/curation.py`.
 
 ### 7.4 Canonical biological entities
 

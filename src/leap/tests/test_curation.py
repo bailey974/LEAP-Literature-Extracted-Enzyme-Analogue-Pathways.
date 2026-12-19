@@ -286,18 +286,38 @@ class RejectRecordTests(TestCase):
         decision = reject_record(record, self.reviewer, RejectionReason.DUPLICATE)
         self.assertEqual(decision.field_changes, [])
 
-    def test_rejecting_a_record_that_already_has_an_observation_raises(self):
-        # Only supersession may flip is_current, so rejecting an approved
-        # record here would leave rejected data in the validated dataset.
-        # Retracting an approval needs a path of its own, and there is none.
+    def test_rejecting_an_approved_record_retires_its_observation(self):
+        # Spec 7.3: a reversal is a new decision, and the latest wins. A
+        # reviewer who approved in error must be able to get the row out of
+        # the validated dataset.
+        record = make_record_with_mentions()
+        observation = approve_record(record, self.reviewer, **INACTIVE).observation
+        reject_record(record, self.reviewer, RejectionReason.WRONG_ENTITY)
+        record.refresh_from_db()
+        observation.refresh_from_db()
+        self.assertEqual(record.review_state, ReviewState.REJECTED)
+        self.assertFalse(observation.is_current)
+        self.assertEqual(Observation.objects.current().count(), 0)
+        self.assertEqual(ReviewDecision.objects.count(), 2)
+
+    def test_re_approving_after_a_rejection_reinstates_the_same_observation(self):
+        record = make_record_with_mentions()
+        first = approve_record(record, self.reviewer, **INACTIVE).observation
+        reject_record(record, self.reviewer, RejectionReason.WRONG_ENTITY)
+        record.refresh_from_db()
+        second = approve_record(record, self.reviewer, **INACTIVE).observation
+        record.refresh_from_db()
+        self.assertEqual(first, second)
+        self.assertEqual(Observation.objects.count(), 1)
+        self.assertTrue(second.is_current)
+        self.assertEqual(record.review_state, ReviewState.APPROVED)
+
+    def test_approving_a_record_that_is_already_approved_raises(self):
         record = make_record_with_mentions()
         approve_record(record, self.reviewer, **INACTIVE)
-        with self.assertRaises(ValueError):
-            reject_record(record, self.reviewer, RejectionReason.WRONG_ENTITY)
         record.refresh_from_db()
-        self.assertEqual(record.review_state, ReviewState.APPROVED)
-        self.assertTrue(Observation.objects.get().is_current)
-        self.assertEqual(ReviewDecision.objects.count(), 1)
+        with self.assertRaises(ValueError):
+            approve_record(record, self.reviewer, **INACTIVE)
 
 
 class SupersessionTests(TestCase):

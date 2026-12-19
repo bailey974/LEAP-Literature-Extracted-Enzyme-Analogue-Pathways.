@@ -229,12 +229,13 @@ def approve_record(
     observation form: `activity` at the least, plus `negative_origin` for a
     negative result. They are kept on the decision as
     `intended_observation` so a deferred approval does not lose the
-    reviewer's verdict. Raises ValueError for a record that already has an
-    Observation.
+    reviewer's verdict. Raises ValueError for a record whose Observation is
+    already current; one retracted by a later rejection is reinstated instead.
     """
     changes = field_changes or []
     with _review_transition(record):
-        if _existing_observation(record) is not None:
+        existing = _existing_observation(record)
+        if existing is not None and existing.is_current:
             raise ValueError(
                 f"Record {record.pk} already has an observation. Approving it "
                 "again would try to record the same experiment twice."
@@ -251,7 +252,19 @@ def approve_record(
             intended_observation=_storable_verdict(observation_kwargs),
         )
         decision.full_clean()
-        if _can_create_observation(record, observation_kwargs):
+        if existing is not None:
+            # A retracted approval, approved again: reinstate that row rather
+            # than recording the experiment a second time. The link moves to
+            # this decision, since `observation` is a OneToOne and the latest
+            # decision is the one that counts.
+            existing.is_current = True
+            existing.save(update_fields=["is_current", "updated_at"])
+            ReviewDecision.objects.filter(observation=existing).update(
+                observation=None
+            )
+            decision.observation = existing
+            record.review_state = ReviewState.APPROVED
+        elif _can_create_observation(record, observation_kwargs):
             decision.observation = Observation.objects.create(
                 **_observation_fields(record, observation_kwargs)
             )
@@ -322,18 +335,12 @@ def reject_record(
 ) -> ReviewDecision:
     """Reject a record. Rejections carry no field changes (spec 7.3).
 
-    Raises ValueError for a record that already has an Observation: only
-    supersession may flip `is_current`, so rejecting one here would leave
-    rejected data in the validated dataset. Retracting an approval needs a
-    path of its own, and there is none yet.
+    Rejecting a record that was approved earlier retracts that approval: the
+    latest decision wins (spec 7.3), so its Observation leaves the current
+    dataset. The row itself is kept -- it is the before/after evidence for the
+    extraction-accuracy comparison -- and re-approving reinstates it.
     """
     with _review_transition(record):
-        if _existing_observation(record) is not None:
-            raise ValueError(
-                f"Record {record.pk} has an observation, and retracting one "
-                "is not implemented yet, so rejecting it would leave rejected "
-                "data in the validated dataset."
-            )
         decision = ReviewDecision(
             extracted_record=record,
             reviewer=reviewer,
@@ -345,4 +352,8 @@ def reject_record(
         decision.save()
         record.review_state = ReviewState.REJECTED
         record.save(update_fields=["review_state", "updated_at"])
+        observation = _existing_observation(record)
+        if observation is not None and observation.is_current:
+            observation.is_current = False
+            observation.save(update_fields=["is_current", "updated_at"])
         return decision
