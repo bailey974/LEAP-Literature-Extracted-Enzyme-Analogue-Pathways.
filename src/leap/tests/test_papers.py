@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
@@ -22,6 +23,21 @@ class PaperTests(TestCase):
         make_paper(sha256="a" * 64, doi="10.1000/x")
         with self.assertRaises(IntegrityError), transaction.atomic():
             make_paper(sha256="b" * 64, doi="10.1000/x")
+
+    def test_a_duplicate_upload_fails_validation_rather_than_the_database(self):
+        # Pins the half of the dedupe a user actually meets: an upload form
+        # that validates gets a field error, not a 500 from the unique index.
+        first = make_paper(sha256="a" * 64)
+        duplicate = Paper(
+            title="the same file again",
+            sha256=first.sha256,
+            doi=None,
+            pdf="papers/again.pdf",
+            uploaded_by=first.uploaded_by,
+        )
+        with self.assertRaises(ValidationError) as caught:
+            duplicate.full_clean()
+        self.assertIn("sha256", caught.exception.message_dict)
 
     def test_doi_is_normalised_on_save(self):
         paper = make_paper(doi="https://doi.org/10.1000/ABC")
