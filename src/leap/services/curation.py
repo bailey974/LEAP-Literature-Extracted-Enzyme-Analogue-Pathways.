@@ -257,8 +257,13 @@ def approve_record(
             # than recording the experiment a second time. The link moves to
             # this decision, since `observation` is a OneToOne and the latest
             # decision is the one that counts.
+            # The new verdict applies too: the reviewer may have changed their
+            # mind about the result, and keeping the old one would file a
+            # reported negative as a positive.
+            for name, value in observation_kwargs.items():
+                setattr(existing, name, value)
             existing.is_current = True
-            existing.save(update_fields=["is_current", "updated_at"])
+            existing.save()
             ReviewDecision.objects.filter(observation=existing).update(
                 observation=None
             )

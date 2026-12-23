@@ -312,6 +312,22 @@ class RejectRecordTests(TestCase):
         self.assertTrue(second.is_current)
         self.assertEqual(record.review_state, ReviewState.APPROVED)
 
+    def test_re_approving_with_a_new_verdict_applies_it_to_the_reinstated_row(self):
+        # The reviewer changed their mind about the result itself, not only
+        # about whether to approve. Keeping the old activity would put a
+        # reported negative into the dataset as a positive.
+        record = make_record_with_mentions()
+        approve_record(record, self.reviewer, activity=ActivityResult.ACTIVE)
+        reject_record(record, self.reviewer, RejectionReason.WRONG_ENTITY)
+        record.refresh_from_db()
+        observation = approve_record(record, self.reviewer, **INACTIVE).observation
+        observation.refresh_from_db()
+        self.assertEqual(observation.activity, ActivityResult.INACTIVE)
+        self.assertEqual(
+            observation.negative_origin, NegativeOrigin.REPORTED_INACTIVE
+        )
+        self.assertTrue(observation.is_current)
+
     def test_approving_a_record_that_is_already_approved_raises(self):
         record = make_record_with_mentions()
         approve_record(record, self.reviewer, **INACTIVE)
