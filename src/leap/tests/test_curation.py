@@ -372,6 +372,20 @@ class SupersessionTests(TestCase):
         self.assertEqual(new_record.review_state, ReviewState.APPROVED)
         self.assertEqual(Observation.objects.current().count(), 1)
 
+    def test_rejecting_the_newer_run_restores_the_run_it_superseded(self):
+        # The newer reading was a misread. The earlier one was retired only
+        # because the newer one replaced it, so with the newer one gone the
+        # experiment must not disappear from the dataset.
+        old_record = self.approve_on(self.first_run)
+        new_record = self.approve_on(self.second_run)
+        reject_record(new_record, self.reviewer, RejectionReason.WRONG_ENTITY)
+
+        old_record.refresh_from_db()
+        old_observation = Observation.objects.get(extracted_record=old_record)
+        self.assertEqual(old_record.review_state, ReviewState.APPROVED)
+        self.assertTrue(old_observation.is_current)
+        self.assertEqual(self.current_count(old_record.match_key), 1)
+
     def test_a_matching_record_in_the_same_run_is_not_superseded(self):
         first = self.approve_on(self.first_run)
         second = self.approve_on(self.first_run)

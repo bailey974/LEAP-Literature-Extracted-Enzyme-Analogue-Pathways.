@@ -210,6 +210,32 @@ def _supersede_earlier_runs(record: ExtractedRecord) -> None:
         _retire(earlier)
 
 
+def _restore_superseded_run(record: ExtractedRecord) -> None:
+    """Bring back the run that `record` replaced, now that it has been undone.
+
+    The earlier run was retired only because this record replaced it. Once
+    this record is rejected, nothing else covers that experiment, so the most
+    recent superseded run becomes current again. Records of that run are all
+    restored, since a run may report one pair more than once.
+    """
+    retired = list(
+        ExtractedRecord.objects.filter(
+            match_key=record.match_key, review_state=ReviewState.SUPERSEDED
+        ).select_related("extraction_run")
+    )
+    if not retired:
+        return
+    latest_run_id = max(retired, key=_run_order).extraction_run_id
+    for earlier in retired:
+        if earlier.extraction_run_id != latest_run_id:
+            continue
+        earlier.review_state = ReviewState.APPROVED
+        earlier.save(update_fields=["review_state", "updated_at"])
+        observation = earlier.observation
+        observation.is_current = True
+        observation.save(update_fields=["is_current", "updated_at"])
+
+
 def approve_record(
     record: ExtractedRecord,
     reviewer,
@@ -361,4 +387,5 @@ def reject_record(
         if observation is not None and observation.is_current:
             observation.is_current = False
             observation.save(update_fields=["is_current", "updated_at"])
+            _restore_superseded_run(record)
         return decision
