@@ -27,6 +27,9 @@ from leap.models import (
     normalise_text,
 )
 
+# Fields the review code fixes itself, whatever a caller passes in.
+PROVENANCE_NAMES = {"source", "extracted_record", "paper"}
+
 APPROVING_DECISIONS = [
     ReviewDecisionType.APPROVE,
     ReviewDecisionType.APPROVE_WITH_EDITS,
@@ -76,8 +79,8 @@ def _resolved_entities(record: ExtractedRecord, observation_kwargs: dict) -> dic
     rendered the mentions next to the fields, can pass any of the three
     itself. Any that stays unresolved comes back as None.
     """
-    enzyme_mentions = list(record.enzymementions.all())
-    compound_mentions = list(record.compoundmentions.all())
+    enzyme_mentions = list(record.enzymementions.select_related("resolved_to"))
+    compound_mentions = list(record.compoundmentions.select_related("resolved_to"))
     entities = {
         "enzyme": _resolved_entity(enzyme_mentions, record.enzyme_text),
         "substrate": _resolved_entity(compound_mentions, record.substrate_text),
@@ -89,38 +92,31 @@ def _resolved_entities(record: ExtractedRecord, observation_kwargs: dict) -> dic
     return entities
 
 
-def _can_create_observation(record: ExtractedRecord, observation_kwargs: dict) -> bool:
-    """Whether the Observation this record earns can exist yet.
+def _observation_fields(
+    record: ExtractedRecord, observation_kwargs: dict
+) -> dict | None:
+    """The fields of the Observation an approved record earns, or None.
 
-    Only the enzyme and the substrate decide it, because they are the only
-    non-null entity fields on `Observation`. An unidentified metabolite is the
-    normal case in a degradation paper -- which is why `product` is nullable
-    and why name-only compounds are allowed at all -- so waiting on a product
-    mention nobody can resolve would park a complete record for good.
-    """
-    entities = _resolved_entities(record, observation_kwargs)
-    return entities["enzyme"] is not None and entities["substrate"] is not None
-
-
-def _observation_fields(record: ExtractedRecord, observation_kwargs: dict) -> dict:
-    """The fields of the Observation an approved record earns.
+    None means it cannot exist yet. Only the enzyme and the substrate decide
+    that, because they are the only non-null entity fields on `Observation`.
+    An unidentified metabolite is the normal case in a degradation paper --
+    which is why `product` is nullable and why name-only compounds are
+    allowed at all -- so waiting on a product mention nobody can resolve
+    would park a complete record for good.
 
     Provenance is not up to the caller: source, paper and extracted_record are
     fixed here whatever was passed in.
     """
-    fields = {
-        **_resolved_entities(record, observation_kwargs),
+    entities = _resolved_entities(record, observation_kwargs)
+    if entities["enzyme"] is None or entities["substrate"] is None:
+        return None
+    return {
+        **entities,
         **observation_kwargs,
         "source": DataSource.LITERATURE,
         "extracted_record": record,
         "paper": record.paper,
     }
-    if fields["enzyme"] is None or fields["substrate"] is None:
-        raise ValueError(
-            f"Record {record.pk} has no resolved mention matching its own "
-            "enzyme and substrate text; pass enzyme= and substrate= instead."
-        )
-    return fields
 
 
 def _storable_verdict(observation_kwargs: dict) -> dict:
@@ -149,17 +145,27 @@ def _run_order(record: ExtractedRecord):
     return (run.created_at, run.pk)
 
 
+def _set_observation_current(observation: Observation, is_current: bool) -> None:
+    observation.is_current = is_current
+    observation.save(update_fields=["is_current", "updated_at"])
+
+
+def _move(record: ExtractedRecord, state: str, is_current: bool) -> None:
+    """Set a record's state and flip its Observation to match.
+
+    An approved or superseded record always has its Observation, since those
+    states are only ever written alongside one. Reading it through the reverse
+    accessor lets a breach of that surface instead of silently skipping the
+    flip and leaving retired data in the dataset.
+    """
+    record.review_state = state
+    record.save(update_fields=["review_state", "updated_at"])
+    _set_observation_current(record.observation, is_current)
+
+
 def _retire(record: ExtractedRecord) -> None:
     """Move a record and its Observation out of the current dataset."""
-    record.review_state = ReviewState.SUPERSEDED
-    record.save(update_fields=["review_state", "updated_at"])
-    # An APPROVED record always has its Observation, since that state is only
-    # ever written alongside one. Reading it through the reverse accessor lets
-    # a breach of that surface instead of silently skipping the flip and
-    # leaving retired data in the dataset.
-    observation = record.observation
-    observation.is_current = False
-    observation.save(update_fields=["is_current", "updated_at"])
+    _move(record, ReviewState.SUPERSEDED, False)
 
 
 def _supersede_earlier_runs(record: ExtractedRecord) -> None:
@@ -200,7 +206,7 @@ def _supersede_earlier_runs(record: ExtractedRecord) -> None:
         )
         .exclude(pk=record.pk)
         .exclude(extraction_run_id=record.extraction_run_id)
-        .select_related("extraction_run")
+        .select_related("extraction_run", "observation")
     )
     order = _run_order(record)
     if any(_run_order(other) > order for other in matching):
@@ -221,7 +227,7 @@ def _restore_superseded_run(record: ExtractedRecord) -> None:
     retired = list(
         ExtractedRecord.objects.filter(
             match_key=record.match_key, review_state=ReviewState.SUPERSEDED
-        ).select_related("extraction_run")
+        ).select_related("extraction_run", "observation")
     )
     if not retired:
         return
@@ -229,11 +235,7 @@ def _restore_superseded_run(record: ExtractedRecord) -> None:
     for earlier in retired:
         if earlier.extraction_run_id != latest_run_id:
             continue
-        earlier.review_state = ReviewState.APPROVED
-        earlier.save(update_fields=["review_state", "updated_at"])
-        observation = earlier.observation
-        observation.is_current = True
-        observation.save(update_fields=["is_current", "updated_at"])
+        _move(earlier, ReviewState.APPROVED, True)
 
 
 def approve_record(
@@ -287,7 +289,8 @@ def approve_record(
             # mind about the result, and keeping the old one would file a
             # reported negative as a positive.
             for name, value in observation_kwargs.items():
-                setattr(existing, name, value)
+                if name not in PROVENANCE_NAMES:
+                    setattr(existing, name, value)
             existing.is_current = True
             existing.save()
             ReviewDecision.objects.filter(observation=existing).update(
@@ -295,13 +298,13 @@ def approve_record(
             )
             decision.observation = existing
             record.review_state = ReviewState.APPROVED
-        elif _can_create_observation(record, observation_kwargs):
-            decision.observation = Observation.objects.create(
-                **_observation_fields(record, observation_kwargs)
-            )
-            record.review_state = ReviewState.APPROVED
         else:
-            record.review_state = ReviewState.APPROVED_UNRESOLVED
+            fields = _observation_fields(record, observation_kwargs)
+            if fields is None:
+                record.review_state = ReviewState.APPROVED_UNRESOLVED
+            else:
+                decision.observation = Observation.objects.create(**fields)
+                record.review_state = ReviewState.APPROVED
         decision.save()
         record.save(update_fields=["review_state", "updated_at"])
         if decision.observation_id is not None:
@@ -344,15 +347,14 @@ def promote_record(record: ExtractedRecord, **observation_kwargs) -> Observation
             raise ValueError(f"Record {record.pk} has no approving decision.")
 
         observation_kwargs = {**decision.intended_observation, **observation_kwargs}
-        if not _can_create_observation(record, observation_kwargs):
+        fields = _observation_fields(record, observation_kwargs)
+        if fields is None:
             raise ValueError(
                 f"Record {record.pk} still has no resolved enzyme and "
                 "substrate mention."
             )
 
-        observation = Observation.objects.create(
-            **_observation_fields(record, observation_kwargs)
-        )
+        observation = Observation.objects.create(**fields)
         decision.observation = observation
         decision.save(update_fields=["observation", "updated_at"])
         record.review_state = ReviewState.APPROVED
@@ -385,7 +387,6 @@ def reject_record(
         record.save(update_fields=["review_state", "updated_at"])
         observation = _existing_observation(record)
         if observation is not None and observation.is_current:
-            observation.is_current = False
-            observation.save(update_fields=["is_current", "updated_at"])
+            _set_observation_current(observation, False)
             _restore_superseded_run(record)
         return decision

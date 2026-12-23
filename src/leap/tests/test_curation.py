@@ -328,6 +328,17 @@ class RejectRecordTests(TestCase):
         )
         self.assertTrue(observation.is_current)
 
+    def test_re_approving_cannot_overwrite_the_observations_provenance(self):
+        record = make_record_with_mentions()
+        approve_record(record, self.reviewer, **INACTIVE)
+        reject_record(record, self.reviewer, RejectionReason.WRONG_ENTITY)
+        record.refresh_from_db()
+        observation = approve_record(
+            record, self.reviewer, source=DataSource.SYNTHETIC, **INACTIVE
+        ).observation
+        observation.refresh_from_db()
+        self.assertEqual(observation.source, DataSource.LITERATURE)
+
     def test_approving_a_record_that_is_already_approved_raises(self):
         record = make_record_with_mentions()
         approve_record(record, self.reviewer, **INACTIVE)
