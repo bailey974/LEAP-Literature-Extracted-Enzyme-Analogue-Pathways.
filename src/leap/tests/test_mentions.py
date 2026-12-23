@@ -29,11 +29,6 @@ class MentionTests(TestCase):
         m.refresh_from_db()
         self.assertEqual(m.surface_text, "  Laccase   A ")
 
-    def test_normalise_agrees_with_shared_helper(self):
-        self.assertEqual(
-            EnzymeMention.normalise("Lac\tcase\n\nA"), normalise_text("Lac\tcase\n\nA")
-        )
-
     def test_normalised_text_follows_surface_text_on_resave(self):
         m = make_enzyme_mention(surface_text="Laccase A")
         m.surface_text = "Laccase B"
@@ -63,7 +58,7 @@ class MentionTests(TestCase):
         self.assertFalse(unresolved.is_resolved)
         self.assertTrue(resolved.is_resolved)
         self.assertEqual(
-            unresolved.normalised_text, CompoundMention.normalise(unresolved.surface_text)
+            unresolved.normalised_text, normalise_text(unresolved.surface_text)
         )
 
     def test_mentions_are_reachable_from_the_entity(self):

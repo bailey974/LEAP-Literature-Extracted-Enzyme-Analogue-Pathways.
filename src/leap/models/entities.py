@@ -114,17 +114,13 @@ class Mention(TimeStamped):
     class Meta:
         abstract = True
 
-    @staticmethod
-    def normalise(text: str) -> str:
-        return normalise_text(text)
-
     @property
     def is_resolved(self) -> bool:
         # Read the id, not the object, so this never queries the database.
         return self.resolved_to_id is not None
 
     def save(self, *args, **kwargs):
-        self.normalised_text = self.normalise(self.surface_text)
+        self.normalised_text = normalise_text(self.surface_text)
         super().save(*args, **kwargs)
 
     def __str__(self):

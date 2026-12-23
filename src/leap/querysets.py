@@ -18,6 +18,10 @@ class ObservationQuerySet(models.QuerySet):
     def positives(self):
         return self.filter(activity=ActivityResult.ACTIVE)
 
+    def negatives(self):
+        """Every inactive result. Real and synthetic negatives split this set."""
+        return self.filter(activity=ActivityResult.INACTIVE)
+
     def real_negatives(self):
         """Inactive results reported by a source other than the generator.
 
@@ -25,14 +29,10 @@ class ObservationQuerySet(models.QuerySet):
         weak counterpart, so mixing them in would blur the comparison the
         project is built on. See weak().
         """
-        return self.filter(activity=ActivityResult.INACTIVE).exclude(
-            source=DataSource.SYNTHETIC
-        )
+        return self.negatives().exclude(source=DataSource.SYNTHETIC)
 
     def synthetic_negatives(self):
-        return self.filter(
-            source=DataSource.SYNTHETIC, activity=ActivityResult.INACTIVE
-        )
+        return self.negatives().filter(source=DataSource.SYNTHETIC)
 
     def weak(self):
         return self.filter(activity=ActivityResult.WEAK)
@@ -50,7 +50,7 @@ class ObservationQuerySet(models.QuerySet):
         if value == NegativesUsed.REAL_ONLY:
             return self.real_negatives()
         if value == NegativesUsed.COMBINED:
-            return self.real_negatives() | self.synthetic_negatives()
+            return self.negatives()
         if value == NegativesUsed.NONE:
             return self.none()
         raise ValueError(f"Unknown negatives_used: {value!r}")
