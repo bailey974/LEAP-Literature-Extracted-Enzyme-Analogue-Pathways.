@@ -186,6 +186,18 @@ class LabelSetTests(TestCase):
             {self.inactive.pk, self.synthetic.pk},
         )
 
+    def test_a_weak_synthetic_row_is_not_a_negative_in_any_arm(self):
+        # Weak rows are kept out of the real arm so the arms stay comparable,
+        # so the synthetic side has to keep them out as well.
+        weak_synthetic = make_observation(
+            source=DataSource.SYNTHETIC, activity=ActivityResult.WEAK
+        )
+        for arm in (NegativesUsed.SYNTHETIC_ONLY, NegativesUsed.COMBINED):
+            self.assertNotIn(
+                weak_synthetic.pk,
+                self.pks(Observation.objects.for_negatives_used(arm)),
+            )
+
     def test_for_negatives_used_none_is_empty(self):
         self.assertEqual(
             Observation.objects.for_negatives_used(NegativesUsed.NONE).count(), 0

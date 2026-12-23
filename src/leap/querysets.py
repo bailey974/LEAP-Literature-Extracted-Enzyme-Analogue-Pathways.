@@ -30,7 +30,9 @@ class ObservationQuerySet(models.QuerySet):
         )
 
     def synthetic_negatives(self):
-        return self.filter(source=DataSource.SYNTHETIC)
+        return self.filter(
+            source=DataSource.SYNTHETIC, activity=ActivityResult.INACTIVE
+        )
 
     def weak(self):
         return self.filter(activity=ActivityResult.WEAK)
