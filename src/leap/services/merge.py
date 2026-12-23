@@ -18,6 +18,7 @@ today are `Observation`, the two mention tables, `ProteinEmbedding`,
 """
 
 from django.db import transaction
+from django.db.models import Q
 
 from leap.models import (
     CandidateResult,
@@ -119,6 +120,16 @@ def merge_compounds(
             survivor,
             "fingerprint",
         )
+        # Merging the two ends of one reaction would leave a compound as its
+        # own product. That is a curation call, not something to resolve here.
+        if Observation.objects.filter(
+            Q(substrate=duplicate, product=survivor)
+            | Q(substrate=survivor, product=duplicate)
+        ).exists():
+            raise ValueError(
+                "An observation has these two compounds as substrate and "
+                "product; fix or delete it before merging."
+            )
         # update() is deliberate: only which entity is named changes, not the
         # evidence, so updated_at stays put. Do not loop over save().
         # A compound can be cited as either end of a reaction.

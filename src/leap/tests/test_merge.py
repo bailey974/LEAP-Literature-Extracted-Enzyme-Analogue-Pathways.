@@ -237,6 +237,19 @@ class MergeCompoundTests(TestCase):
         self.assertEqual(merge.merged_into_compound, self.survivor)
         self.assertIsNone(merge.merged_into_enzyme)
 
+    def test_merge_refuses_when_it_would_make_a_compound_its_own_product(self):
+        # Substrate A with product B, where B turns out to be A: the merged
+        # row would break observation_substrate_is_not_product.
+        make_observation(substrate=self.survivor, product=self.duplicate)
+        with self.assertRaises(ValueError):
+            merge_compounds(self.duplicate, self.survivor)
+        self.assertTrue(Compound.objects.filter(id=self.duplicate.id).exists())
+
+    def test_merge_refuses_the_same_clash_the_other_way_round(self):
+        make_observation(substrate=self.duplicate, product=self.survivor)
+        with self.assertRaises(ValueError):
+            merge_compounds(self.duplicate, self.survivor)
+
     def test_merge_repoints_mentions_on_pending_records(self):
         mention = make_compound_mention(
             resolved_to=self.duplicate,
